@@ -118,6 +118,10 @@ try {
     );
     console.log(value);
   }
+  await waitFor(() => read("document.querySelector('[aria-label=本地资料库] select') !== null"));
+  await read("document.querySelector('[aria-label=本地资料库] button').click()");
+  await waitFor(() => read("document.querySelector('[aria-label=本地资料库] [role=status]').textContent.includes('完整性检查完成')"));
+  console.log(await read("document.querySelector('[aria-label=本地资料库] [role=status]').textContent"));
 } finally {
   ws.close();
 }

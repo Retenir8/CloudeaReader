@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { Sample } from "./Sample";
+import { StoragePanel } from "./StoragePanel";
 import { runProbe, errorMessage, type Probe } from "./services/ipc";
 import "./style.css";
 const checks: [Probe, string][] = [
@@ -37,7 +38,7 @@ function App() {
     <main className="mx-auto">
       <header>
         <strong>CloudeaReader</strong>
-        <span>开发验证 · 00</span>
+        <span>开发验证 · 01</span>
       </header>
       <h1>阅读内核验证</h1>
       <Sample />
@@ -57,6 +58,7 @@ function App() {
         </div>
         <output aria-live="polite">{log.join(" · ")}</output>
       </section>
+      <StoragePanel />
     </main>
   );
 }

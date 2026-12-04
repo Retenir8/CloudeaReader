@@ -20,3 +20,7 @@ pnpm tauri dev
 - [当前阶段、测试证据与遗留项](docs/PROGRESS.md)
 - [完整开发方案](docs/SPEC.md)
 - [项目协作约定](AGENTS.md)
+
+## Phase 01 已实现
+
+Windows 验证窗口启动时会打开持久加密资料库。可在“本地资料库”查看就绪状态、保存网络偏好或逐块检查加密文献。锁定、凭据异常和文件损坏会显示对应错误。首次运行需要可用的 Windows 凭据管理器。完整验收结果见 docs/PROGRESS.md。

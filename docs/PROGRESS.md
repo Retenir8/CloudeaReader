@@ -1,64 +1,57 @@
-# Phase 00 开发验收报告
+# Phase 01 开发验收报告
 
-## 一、本阶段目标
+## 一、目标
 
-在 Windows x64 的真实 Tauri 窗口内，从同一固定 PDF 验证可选择的文本和原生字符坐标，打通加密数据库、系统凭据、Channel 及离线英文语音。以此决定是否具备进入核心存储阶段的条件。
+提供 Windows 本地持久化内核。验收依据为 SPEC.md 的 01-01 至 01-12。Phase 00 的实测记录归档于 reports/PHASE_00.md。
 
-## 二、任务完成情况
+## 二、任务与结果
 
-| 任务 | 状态 | 依据 |
+| 任务 | 状态 | 证据 |
 |---|---|---|
-| 00-01 环境 | DONE | Node 24.15、pnpm 10.33、Rust/Cargo 1.99、Git 2.45、MSVC x64 实机编译 |
-| 00-02 至 00-04 工程、工具及错误处理 | DONE | Tauri 2.13、React 19、TypeScript、Vite、Tailwind，带类型的 IPC 和统一错误封装 |
-| 00-05 至 00-06 规格与开发流程 | DONE | docs 下的模块契约、路线、测试计划及根目录 AGENTS.md |
-| 00-07 PDF.js | DONE | 桌面鼠标拖选得到完整的 Reading in context，选区左右边缘与画布墨迹相差 2.00 和 0.77 CSS 像素 |
-| 00-08 PDFium | DONE | 从应用 resources 目录加载 x64 DLL。同一样本首字 R 的 PDF 边界为 (31.9,108.0)–(47.0,125.2) |
-| 00-09 SQLCipher | DONE | 校验 cipher_version；创建并写入、关闭、错误密钥拒读、正确密钥重开得到 42 |
-| 00-10 Windows 凭据 | DONE | 使用随机测试项写入、回读比对、删除 |
-| 00-11 Command / Channel | DONE | React 读取桌面状态，四项原生验证均收到开始、结束消息及真实返回值 |
-| 00-12 系统 TTS | DONE | Microsoft Zira Desktop 离线英文 Speak 调用完成 |
-| 00-13 自动化入口 | DONE | 前端单测、Rust 测试与真实桌面冒烟脚本，复测命令见 TEST_PLAN.md |
-| 00-14 阶段版本 | DONE | 独立阶段提交，以本报告所在的 Phase 00 提交为准 |
+| 01-01、02 全局状态、目录 | DONE | Tauri 管理 AppState，目录锁覆盖 Store 生命周期；重复打开返回 STORE_BUSY |
+| 01-03 至 05 加密连接、随机密钥、凭据 | DONE | 首次启动从操作系统生成 256 位根密钥，在 Windows 凭据管理器保存并回读；两个桌面进程先后成功打开同一加密库 |
+| 01-06、07 迁移与 Repository | DONE | v1 基础表、事务版本登记、设置读写。故障注入使未完成 DDL 及版本一起回滚 |
+| 01-08 加密文献接口 | DONE | 固定内存分块写入、认证范围读取及完整性扫描。覆盖空文献、跨块、错误密钥、标签损坏和写入中断 |
+| 01-09 日志脱敏 | DONE | 持久日志接口仅接受事件枚举；测试比对完整日志内容 |
+| 01-10 后台任务 | DONE | 文献检查通过 Channel 上报进度、结束或错误；一次一个任务，取消按 UUID 隔离，在分块边界生效 |
+| 01-11 纯离线策略 | DONE | 默认离线，设置重开后保留；策略测试覆盖后台及用户发起的请求。后续联网功能须复用此策略 |
+| 01-12 授权检查接口 | DONE | 客户端默认未授权，测试许可实现仅在 cfg(test) 编译 |
 
-## 三、文件与职责
+## 三、主要改动
 
-- src、public/specimen.pdf 实现验证界面、IPC 调用、可选择的 PDF 样本及前端测试。
-- src-tauri 包含桌面入口、能力范围、四项原生验证、Rust 测试、依赖锁与原生库许可。后续阶段目录使用 .gitkeep 保留。
-- scripts 包含固定版本原生库准备及桌面端到端测试。根目录配置固定前端依赖和开发命令。
-- docs、README.md、AGENTS.md、CHANGELOG.md 保存规格、决策、阶段记录及启动方法。
+src-tauri/src/storage 管理凭据、迁移、日志及文献密文；src-tauri/migrations/001_core.sql 定义首版架构。policy.rs 和 tasks.rs 分别管理网络/许可策略与任务生命周期。commands/store.rs 连接 Rust 状态与 Tauri。前端 StoragePanel.tsx 提供资料库状态、离线偏好切换及检查/取消。scripts/smoke.mjs 已加入桌面资料库验收。
 
-## 四、实际测试结果
+## 四、实际测试
 
-| 检查 | 结果 |
+| 检查 | 观测结果 |
 |---|---|
-| pnpm lint / pnpm test | 代码检查通过，2 项前端测试通过 |
-| pnpm build | TypeScript 检查与 Vite 生产构建通过；主 JS 约 643 kB，触发 Vite 体积提示 |
-| cargo fmt / cargo test | 格式通过；3 项通过，1 项有声测试默认忽略，有声路径由桌面检查覆盖 |
-| pnpm tauri build --debug --no-bundle | 成功生成嵌入前端的 cloudea-reader.exe |
-| WebView2 桌面集成 | PDF 画布字形、选区边界、完整拖选、四项按钮及 Channel 返回均通过 |
-| 既有版本回归 | 不适用，首个版本 |
-| macOS、干净系统安装、发布签名 | NOT RUN，属于目标平台扩展及发布阶段 |
+| pnpm lint、pnpm test | 通过；2 项前端测试 |
+| TypeScript、Vite、Tauri 调试构建 | 通过；生成 Windows x64 调试程序 |
+| cargo fmt、cargo clippy --all-targets -- -D warnings | 通过 |
+| cargo test --offline --locked | 7 项内核测试和 3 项 Phase 00 回归通过。另 1 项有声单测默认忽略，实际语音由桌面测试覆盖 |
+| 桌面启动、关闭、重启 | 两次真实窗口均解锁资料库，完成空文献库检查；PDF 完整拖选、字符坐标、Channel、系统凭据与 Microsoft Zira 朗读回归通过 |
+| 进程中断 | 独立子进程在一个加密块写入后直接退出（退出码 73），父进程重新获得目录锁，读取先前提交的 PDF，并扫描文献目录验证无样本明文头 |
 
-## 五、阶段验收
+## 五、验收结论
 
-Phase 00 的 Windows 技术验证通过。当前页面仅开放固定样本和开发验证操作。后续阶段逐项复用本阶段的桌面冒烟测试。
+Phase 01 在 Windows x64 通过。错误密钥拒读；凭据缺失或不可用返回错误并保留现有数据；事务失败回滚；中断重启能读回此前提交的内容。桌面操作使用真实系统凭据，异常场景使用隔离测试目录。
 
-## 六、遗留问题与范围
+## 六、边界与遗留项
 
-已修复 WebView2 文本层宽度与实际墨迹偏差。样本覆盖水平英文排版；旋转、双栏、混排、长文档及跨视图锚点仍须按 Phase 03–04 验证。系统语音结果来自完成回调路径，无人工音质评测。开发版依赖本机 OpenSSL 运行库，PDFium 版本与更新要求见 ADR 0001。
+中断可能留下未发布的加密临时文件，后续维护需回收其磁盘占用。测试采用进程退出，物理断电与磁盘损坏未实测。当前尚无用户密钥备份工具。正式导入及文件与文献记录的关联事务属于 Phase 02。macOS、发行签名与干净系统安装未运行。
 
 ## 七、安全检查
 
-PDFium DLL 仅从指定资源位置加载；准备脚本核对 SHA-256。应用未接入 AI、遥测或远程导入。测试数据不涉及用户文献或真实 API Key。桌面自动化仅在测试进程中启用本机调试端口。
+凭据回读失败不会切换到明文保存。应用普通日志不接收用户文本。开发验证未连接付费 AI。密钥派生域、认证文件格式和读取限制已记录在 SECURITY.md。
 
-## 八、项目状态
+## 八、文档更新
 
-ROADMAP.md、CHANGELOG.md、IPC_CONTRACT.md 及相关规格已更新。00 已验收，01–11 待开发。
+README.md、CHANGELOG.md、ROADMAP.md、TEST_PLAN.md、DATABASE_SCHEMA.md、IPC_CONTRACT.md、SECURITY.md 与本报告已更新。
 
-## 九、Git 阶段版本
+## 九、Git 版本
 
-提交主题为 `feat: establish CloudeaReader Windows feasibility baseline`。使用 `git log -1 --format=%H -- docs/PROGRESS.md` 查询提交标识。
+阶段提交主题为 `feat: add persistent encrypted storage core`。本报告随该版本提交。
 
 ## 十、下一阶段
 
-获得确认后进入 Phase 01，先建立随机数据库密钥与 Windows 凭据库的生命周期，再验证迁移与加密文件的中断恢复。
+Phase 02 文献书架与导入，验收重点为本地 PDF 入库、去重、远程获取失败降级和删除一致性。等待阶段确认。

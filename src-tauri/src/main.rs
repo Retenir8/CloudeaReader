@@ -1,6 +1,9 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod probes;
+#[path = "commands/store.rs"]
+mod store_commands;
 use serde::Serialize;
+use store_commands::*;
 use tauri::{ipc::Channel, Manager};
 
 #[derive(Debug, Serialize)]
@@ -47,7 +50,18 @@ async fn run_probe(
 
 fn main() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![get_app_status, run_probe])
+        .setup(|app| {
+            app.manage(AppState::new(app.path().app_local_data_dir()?));
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            get_app_status,
+            run_probe,
+            get_storage_status,
+            set_network_mode,
+            start_storage_check,
+            cancel_storage_check
+        ])
         .run(tauri::generate_context!())
         .expect("CloudeaReader startup failed");
 }

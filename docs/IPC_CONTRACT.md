@@ -40,3 +40,9 @@ Tauri v2 已提供 Command、Channel 及窗口能力权限机制，适合构建�
 ## Phase 00 已实现的开发接口
 
 `get_app_status()` 返回产品名；React 启动时读取并显示连接状态。`run_probe({kind, events})` 接受 pdfium、storage、keyring、tts 四项，并通过 Channel<string> 发送开始及完成消息。返回字符串为实际观察结果，失败返回 AppError。此入口使用固定样本，不接收路径、SQL、脚本、密钥或文献内容。其余接口均为后续阶段契约。
+
+## Phase 01 资料库与后台任务
+
+桌面客户端启动时调用 `get_storage_status()` 解锁资料库，返回 `{networkMode: "offline" | "onDemand", licensed: boolean}`。业务层通过 AppState 独占资料库；旧的 get_app_status 返回值保持兼容。`set_network_mode({mode})` 在数据库事务提交后返回。调用方以返回结果确认保存。
+
+`start_storage_check({events})` 返回 taskId 字符串，同一时间允许一个校验任务。Channel 依次报告 progress（verified 为已校验文件数）及一个 finished 或 failed 终态。空库可能在调用返回前收到终态。调用 `cancel_storage_check({taskId})` 发出协作式取消，终态错误码为 CANCELLED。普通错误均为 code、message、recoverable。凭据恢复、磁盘、密文认证及占用错误有独立错误码。
