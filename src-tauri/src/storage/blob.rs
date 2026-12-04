@@ -44,8 +44,19 @@ impl Blobs {
         self.directory.join(format!("{id}.enc"))
     }
     /// A new UUID is used even when retrying an interrupted write.
-    pub fn put(&self, mut input: impl Read, len: u64) -> Result<Uuid> {
+    pub fn put(&self, input: impl Read, len: u64) -> Result<Uuid> {
         let id = Uuid::new_v4();
+        self.put_as(id, input, len)?;
+        Ok(id)
+    }
+    pub(super) fn remove(&self, id: Uuid) -> Result<()> {
+        match std::fs::remove_file(self.path(id)) {
+            Ok(()) => Ok(()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            Err(e) => Err(e.into()),
+        }
+    }
+    pub(super) fn put_as(&self, id: Uuid, mut input: impl Read, len: u64) -> Result<()> {
         let cipher = self.cipher();
         let mut out = tempfile::Builder::new()
             .prefix(".blob-")
@@ -88,7 +99,7 @@ impl Blobs {
         }
         out.as_file().sync_all()?;
         out.persist_noclobber(self.path(id)).map_err(|e| e.error)?;
-        Ok(id)
+        Ok(())
     }
     fn open(&self, id: Uuid) -> Result<BlobReader> {
         let mut file = File::open(self.path(id))?;

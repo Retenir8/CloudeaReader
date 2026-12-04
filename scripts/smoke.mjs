@@ -1,5 +1,10 @@
 // Run with the CDP URL of the dedicated CloudeaReader debug process.
 import assert from "node:assert/strict";
+import { mkdtemp, readFile, writeFile, unlink, rmdir } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { execFileSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
 const base = process.argv[2];
 if (!/^http:\/\/127\.0\.0\.1:\d+$/.test(base ?? ""))
   throw Error("Expected a loopback debug URL");
@@ -52,6 +57,54 @@ async function read(expression) {
   return result.result.value;
 }
 try {
+  const click = async (label, scope = "document") => {
+    const expr = `[...${scope}.querySelectorAll('button')].find(b=>b.textContent===${JSON.stringify(label)} && !b.disabled)`;
+    await waitFor(() => read(`Boolean(${expr})`));
+    await read(`${expr}.click()`);
+  };
+  const key = "Cloudea-smoke-" + randomUUID();
+  const dir = await mkdtemp(path.join(tmpdir(), "cloudea-shelf-"));
+  const file = path.join(dir, key + ".pdf");
+  const sample = (await readFile("public/specimen.pdf", "latin1")).replace(
+    "%%EOF",
+    "% " + key + "\n%%EOF",
+  );
+  await writeFile(file, sample, "latin1");
+  try {
+    const card = `[...document.querySelectorAll('article')].find(a=>a.querySelector('h2')?.textContent===${JSON.stringify(key)})`;
+    for (let pass = 0; pass < 2; pass++) {
+      await click("＋ 导入文献");
+      await click("选择本地 PDF");
+      execFileSync(
+        "python",
+        ["scripts/select-test-pdf.py", process.argv[3], file],
+        { timeout: 15000 },
+      );
+      await waitFor(() =>
+        read(
+          `Boolean(${card}) && document.body.innerText.includes('${pass ? "该文献已在书架中" : "已加入书架"}')`,
+        ),
+      );
+    }
+    await click("打开原文", card);
+    await waitFor(() =>
+      read(
+        "document.body.innerText.includes('1 / 1') && document.querySelector('.preview-page')?.width===780",
+      ),
+    );
+    await click("← 返回书架");
+    await click("删除", card);
+    await click("确认删除");
+    await waitFor(() => read(`!(${card})`));
+    console.log(
+      "Native picker, PDF metadata, deduplication, preview and deletion passed",
+    );
+  } finally {
+    await unlink(file);
+    await rmdir(dir);
+  }
+  await click("设置");
+  await click("内核验证");
   await waitFor(() =>
     read("document.body.innerText.includes('桌面内核已连接')"),
   );
@@ -118,10 +171,22 @@ try {
     );
     console.log(value);
   }
-  await waitFor(() => read("document.querySelector('[aria-label=本地资料库] select') !== null"));
-  await read("document.querySelector('[aria-label=本地资料库] button').click()");
-  await waitFor(() => read("document.querySelector('[aria-label=本地资料库] [role=status]').textContent.includes('完整性检查完成')"));
-  console.log(await read("document.querySelector('[aria-label=本地资料库] [role=status]').textContent"));
+  await waitFor(() =>
+    read("document.querySelector('[aria-label=本地资料库] select') !== null"),
+  );
+  await read(
+    "document.querySelector('[aria-label=本地资料库] button').click()",
+  );
+  await waitFor(() =>
+    read(
+      "document.querySelector('[aria-label=本地资料库] [role=status]').textContent.includes('完整性检查完成')",
+    ),
+  );
+  console.log(
+    await read(
+      "document.querySelector('[aria-label=本地资料库] [role=status]').textContent",
+    ),
+  );
 } finally {
   ws.close();
 }

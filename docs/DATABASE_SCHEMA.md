@@ -37,3 +37,5 @@ SQLCipher 仅负责数据库文件的加密，原始 PDF、图表截图、临时
 迁移文件 src-tauri/migrations/001_core.sql 创建 documents、document_sources、settings、schema_migrations。Repository 开启外键校验，以 IMMEDIATE 事务执行待应用脚本；版本写入 user_version 并登记 schema_migrations，与表修改一同提交。遇到更高版本停止打开。network_mode 默认 offline，写入使用绑定参数。
 
 Windows 本地应用资料目录内，database/cloudeareader.db 保存 SQLCipher 数据，documents/<uuid>.enc 保存独立文献密文，cache/encrypted 为缓存保留目录，logs/app.log 仅接受枚举事件。Phase 02 负责导入流程以及数据库记录与文献文件的关联。
+
+迁移 002_library.sql 增补作者、页数、警告和文件长度；identifiers、document_tags 保存来源标识与标签。vocabulary_sources 的外键在保留生词时随文献删除置空。blob_cleanup 记录已从数据库解绑、等待磁盘回收的密文。

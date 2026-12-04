@@ -77,3 +77,163 @@ output {
   min-height: 22px;
   margin-top: 10px;
 }
+
+.shelf {
+  max-width: 1080px;
+  margin: auto;
+  padding: 28px clamp(20px, 5vw, 64px) 64px;
+}
+.shelf strong {
+  font-family: Georgia, "Times New Roman", serif;
+  font-weight: 500;
+  letter-spacing: -1px;
+  font-size: 30px;
+}
+.shelf-title,
+.filters,
+.dialog-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.shelf-title {
+  margin: 48px 0 28px;
+}
+.shelf-title h1 {
+  margin: 0;
+  font-size: 38px;
+  letter-spacing: -1px;
+}
+.shelf-title p {
+  margin: 6px 0;
+}
+.primary {
+  background: #425b44;
+  color: white;
+}
+.primary:hover {
+  background: #344a36;
+}
+.quiet {
+  background: transparent;
+}
+.filters {
+  padding: 12px 0;
+  border-block: 1px solid #d2d7cd;
+}
+.filters input {
+  flex: 1;
+  min-width: 0;
+}
+.filters input,
+.filters select,
+.shelf dialog input:not([type="checkbox"]),
+.shelf select {
+  padding: 9px;
+  border-radius: 5px;
+}
+.shelf input:focus-visible,
+.shelf button:focus-visible,
+.shelf select:focus-visible {
+  outline: 2px solid #607660;
+  outline-offset: 2px;
+}
+.empty {
+  text-align: center;
+  padding: 70px 12px;
+}
+.book-shape {
+  width: 70px;
+  height: 49px;
+  margin: 0 auto 26px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 3px;
+  border-bottom: 2px solid #536850;
+}
+.book-shape i {
+  height: 35px;
+  width: 12px;
+  background: #a7b39b;
+  border: 1px solid #72826b;
+  border-radius: 2px;
+}
+.book-shape i:nth-child(2) {
+  height: 43px;
+  background: #e1d5bc;
+}
+.book-shape i:last-child {
+  height: 31px;
+  transform: rotate(-14deg);
+  transform-origin: bottom left;
+}
+.papers article {
+  padding: 22px 0;
+  border-bottom: 1px solid #d2d7cd;
+}
+.papers h2,
+.preview-page {
+  overflow-wrap: anywhere;
+}
+.papers h2 {
+  font:
+    500 23px Georgia,
+    serif;
+}
+.papers p {
+  margin: 7px 0 14px;
+}
+.tag {
+  font-size: 12px;
+  padding: 3px 8px;
+  margin-right: 4px;
+}
+.notice {
+  padding: 10px 0;
+  font-size: 14px;
+}
+dialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(440px, 92vw);
+  max-height: 85vh;
+  overflow: auto;
+  border: 1px solid #bdc7b7;
+  border-radius: 12px;
+  padding: 24px;
+  background: #fffefa;
+  color: #30362e;
+}
+dialog::backdrop {
+  background: #20282066;
+}
+.dialog-top {
+  margin-bottom: 20px;
+}
+dialog form label,
+dialog form input {
+  display: block;
+  width: 100%;
+}
+dialog form input {
+  border: 1px solid #bac4b6;
+  margin: 8px 0 16px;
+}
+.filepick {
+  width: 100%;
+  padding: 20px;
+  border: 1px dashed #899984;
+}
+dialog .actions {
+  margin: 16px 0;
+}
+.preview-page {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 24px auto;
+  background: white;
+}

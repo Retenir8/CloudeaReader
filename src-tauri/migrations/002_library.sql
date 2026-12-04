@@ -1,0 +1,10 @@
+ALTER TABLE documents ADD COLUMN authors TEXT NOT NULL DEFAULT '';
+ALTER TABLE documents ADD COLUMN pages INTEGER;
+ALTER TABLE documents ADD COLUMN warning TEXT NOT NULL DEFAULT '';
+ALTER TABLE document_sources ADD COLUMN byte_len INTEGER NOT NULL DEFAULT 0;
+CREATE UNIQUE INDEX one_pdf_per_document ON document_sources(document_id);
+CREATE TABLE identifiers(value TEXT PRIMARY KEY, document_id TEXT NOT NULL REFERENCES documents(id) ON DELETE CASCADE, html_available INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE document_tags(document_id TEXT NOT NULL REFERENCES documents(id) ON DELETE CASCADE, tag TEXT NOT NULL, PRIMARY KEY(document_id,tag));
+CREATE TABLE vocabulary(id TEXT PRIMARY KEY,word TEXT NOT NULL);
+CREATE TABLE vocabulary_sources(id TEXT PRIMARY KEY, vocabulary_id TEXT NOT NULL REFERENCES vocabulary(id) ON DELETE CASCADE,document_id TEXT REFERENCES documents(id) ON DELETE SET NULL,quote TEXT NOT NULL);
+CREATE TABLE blob_cleanup(blob_id TEXT PRIMARY KEY);

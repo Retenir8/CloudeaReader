@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { Sample } from "./Sample";
 import { StoragePanel } from "./StoragePanel";
+import { Bookshelf } from "./pages/Bookshelf/Bookshelf";
 import { runProbe, errorMessage, type Probe } from "./services/ipc";
 import "./style.css";
 const checks: [Probe, string][] = [
@@ -12,6 +13,7 @@ const checks: [Probe, string][] = [
   ["tts", "播放英文样句"],
 ];
 function App() {
+  const [diagnostics, setDiagnostics] = useState(false);
   const [status, setStatus] = useState("正在连接"),
     [busy, setBusy] = useState(false),
     [log, setLog] = useState<string[]>([]);
@@ -34,6 +36,8 @@ function App() {
       setBusy(false);
     }
   }
+  if (!diagnostics)
+    return <Bookshelf diagnostics={() => setDiagnostics(true)} />;
   return (
     <main className="mx-auto">
       <header>
@@ -59,6 +63,7 @@ function App() {
         <output aria-live="polite">{log.join(" · ")}</output>
       </section>
       <StoragePanel />
+      <button onClick={() => setDiagnostics(false)}>返回书架</button>
     </main>
   );
 }

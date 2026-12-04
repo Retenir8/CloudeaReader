@@ -46,3 +46,7 @@ Tauri v2 已提供 Command、Channel 及窗口能力权限机制，适合构建�
 桌面客户端启动时调用 `get_storage_status()` 解锁资料库，返回 `{networkMode: "offline" | "onDemand", licensed: boolean}`。业务层通过 AppState 独占资料库；旧的 get_app_status 返回值保持兼容。`set_network_mode({mode})` 在数据库事务提交后返回。调用方以返回结果确认保存。
 
 `start_storage_check({events})` 返回 taskId 字符串，同一时间允许一个校验任务。Channel 依次报告 progress（verified 为已校验文件数）及一个 finished 或 failed 终态。空库可能在调用返回前收到终态。调用 `cancel_storage_check({taskId})` 发出协作式取消，终态错误码为 CANCELLED。普通错误均为 code、message、recoverable。凭据恢复、磁盘、密文认证及占用错误有独立错误码。
+
+## Phase 02 书架接口
+
+choose_pdf 和 library-drop 提供文件令牌。start_import 接受 local 或 remote 输入，通过 Channel 报告 progress、finished 或 failed。list_documents 返回书架卡片，set_document_tags 保存标签。delete_document 的 keep 参数控制是否保留生词来源。vocabulary_sources 返回来源可用状态。read_pdf_range 接受文献 id、start 和 count，返回二进制数据。

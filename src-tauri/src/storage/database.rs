@@ -7,8 +7,11 @@ use crate::policy::NetworkMode;
 use rusqlite::{Connection, TransactionBehavior};
 use std::path::Path;
 use zeroize::Zeroizing;
-pub struct Repository(Connection);
-const MIGRATIONS: &[&str] = &[include_str!("../../migrations/001_core.sql")];
+pub struct Repository(pub(super) Connection);
+const MIGRATIONS: &[&str] = &[
+    include_str!("../../migrations/001_core.sql"),
+    include_str!("../../migrations/002_library.sql"),
+];
 pub(super) fn migrate(conn: &mut Connection, migrations: &[&str]) -> Result<()> {
     let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
     let v: usize = tx.pragma_query_value(None, "user_version", |r| r.get(0))?;

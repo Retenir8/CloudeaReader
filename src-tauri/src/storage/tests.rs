@@ -183,3 +183,72 @@ fn abrupt_exit_keeps_committed_content_and_no_plaintext() {
         assert!(!data.windows(8).any(|part| part == &SAMPLE[..8]));
     }
 }
+#[test]
+fn library_dedup_attach_delete_and_recover() {
+    use super::library::Metadata;
+    let root = tempfile::tempdir().unwrap();
+    let vault = Memory::default();
+    let mut s = Store::with_credential(root.path(), &vault).unwrap();
+    let pdf = include_bytes!("../../../public/specimen.pdf");
+    let meta = || Metadata {
+        title: "sample".into(),
+        pages: Some(1),
+        ..Default::default()
+    };
+    assert!(s.import(Some(b"not a pdf"), meta(), None).is_err());
+    let first = s.import(Some(pdf), meta(), None).unwrap();
+    assert!(s.import(Some(pdf), meta(), None).unwrap().duplicate);
+    assert_eq!(s.blobs.verify(|_| Ok(())).unwrap(), 1);
+    let doi = s
+        .import(
+            None,
+            Metadata {
+                title: "DOI title".into(),
+                identifier: Some("10.1234/test".into()),
+                ..Default::default()
+            },
+            None,
+        )
+        .unwrap();
+    s.set_tags(&doi.id, vec!["methods".into()]).unwrap();
+    let merged = s.import(Some(pdf), meta(), Some(&doi.id)).unwrap();
+    assert_eq!(merged.id, first.id);
+    let papers = s.papers().unwrap();
+    assert_eq!(papers.len(), 1);
+    assert_eq!(papers[0].tags, ["methods"]);
+    assert_eq!(papers[0].identifier.as_deref(), Some("10.1234/test"));
+    assert_eq!(s.read_pdf(&first.id, 0, pdf.len()).unwrap(), pdf);
+    let db = &s.repository.0;
+    db.execute("INSERT INTO vocabulary VALUES('w','reader')", [])
+        .unwrap();
+    db.execute(
+        "INSERT INTO vocabulary_sources VALUES('v','w',?1,'context')",
+        [&first.id],
+    )
+    .unwrap();
+    s.delete(&first.id, true).unwrap();
+    assert!(!s.words().unwrap()[0].available);
+    assert_eq!(s.blobs.verify(|_| Ok(())).unwrap(), 0);
+    let next = s.import(Some(pdf), meta(), None).unwrap();
+    let db = &s.repository.0;
+    db.execute("INSERT INTO vocabulary VALUES('w2','system')", [])
+        .unwrap();
+    db.execute(
+        "INSERT INTO vocabulary_sources VALUES('v2','w2',?1,'context')",
+        [&next.id],
+    )
+    .unwrap();
+    s.delete(&next.id, false).unwrap();
+    assert_eq!(s.words().unwrap().len(), 1);
+    let abandoned = s.blobs.put(&pdf[..], pdf.len() as u64).unwrap();
+    s.repository
+        .0
+        .execute(
+            "INSERT INTO blob_cleanup VALUES(?1)",
+            [abandoned.to_string()],
+        )
+        .unwrap();
+    drop(s);
+    let s = Store::with_credential(root.path(), &vault).unwrap();
+    assert_eq!(s.blobs.verify(|_| Ok(())).unwrap(), 0);
+}

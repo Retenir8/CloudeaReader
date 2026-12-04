@@ -15,7 +15,7 @@ use uuid::Uuid;
 pub struct AppState {
     root: PathBuf,
     store: Arc<Mutex<Option<Store>>>,
-    tasks: Tasks,
+    pub(crate) tasks: Tasks,
 }
 impl AppState {
     pub fn new(root: PathBuf) -> Self {
@@ -25,7 +25,7 @@ impl AppState {
             tasks: Tasks::default(),
         }
     }
-    fn with_store<T>(&self, f: impl FnOnce(&mut Store) -> Result<T>) -> Result<T> {
+    pub(crate) fn with_store<T>(&self, f: impl FnOnce(&mut Store) -> Result<T>) -> Result<T> {
         let mut slot = self.store.lock().map_err(|_| BUSY)?;
         if slot.is_none() {
             *slot = Some(Store::open(&self.root)?)

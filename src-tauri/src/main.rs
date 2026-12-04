@@ -1,5 +1,12 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+#[path = "commands/library.rs"]
+mod library_commands;
+#[path = "library/pdf.rs"]
+mod pdf;
 mod probes;
+#[path = "library/remote.rs"]
+mod remote;
+use library_commands::*;
 #[path = "commands/store.rs"]
 mod store_commands;
 use serde::Serialize;
@@ -49,7 +56,16 @@ async fn run_probe(
 }
 
 fn main() {
+    if std::env::args().nth(1).as_deref() == Some("--inspect-pdf") {
+        std::process::exit(if pdf::helper() { 0 } else { 1 })
+    }
     tauri::Builder::default()
+        .manage(Files::default())
+        .on_window_event(|w, e| {
+            if let tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) = e {
+                dropped(w, paths)
+            }
+        })
         .setup(|app| {
             app.manage(AppState::new(app.path().app_local_data_dir()?));
             Ok(())
@@ -60,6 +76,13 @@ fn main() {
             get_storage_status,
             set_network_mode,
             start_storage_check,
+            choose_pdf,
+            start_import,
+            list_documents,
+            set_document_tags,
+            delete_document,
+            vocabulary_sources,
+            read_pdf_range,
             cancel_storage_check
         ])
         .run(tauri::generate_context!())

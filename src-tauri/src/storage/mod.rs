@@ -1,6 +1,7 @@
 mod blob;
 mod database;
 mod keys;
+pub mod library;
 pub use blob::Blobs;
 pub use database::Repository;
 use keys::Credential;
@@ -17,7 +18,7 @@ pub struct Fault {
     pub message: &'static str,
     pub recoverable: bool,
 }
-pub(crate) const fn fault(code: &'static str, message: &'static str) -> Fault {
+pub const fn fault(code: &'static str, message: &'static str) -> Fault {
     Fault {
         code,
         message,
@@ -82,6 +83,7 @@ impl Store {
             log: logs.join("app.log"),
             _lock: lock,
         };
+        store.collect_pending()?;
         store.audit(Audit::Opened)?;
         Ok(store)
     }
