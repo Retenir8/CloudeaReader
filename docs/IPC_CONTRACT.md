@@ -1,0 +1,42 @@
+## **4.3 前后端 IPC 接口**
+
+禁止前端绕过 IPC 直接操作数据库、文件系统或大模型接口。
+
+| 模块     | Rust Command                                                                |
+| ------ | --------------------------------------------------------------------------- |
+| 应用初始化  | `get_app_status`                                                            |
+| 文献导入   | `import_local_pdf`、`import_remote_document`                                 |
+| 文献管理   | `list_documents`、`get_document`、`delete_document`                           |
+| 文献解析   | `start_parse`、`cancel_parse`、`get_parse_status`                             |
+| PDF 阅读 | `get_pdf_info`、`read_pdf_range`                                             |
+| 重排阅读   | `get_document_sections`、`get_document_blocks`                               |
+| 锚点管理   | `resolve_anchor`、`get_anchor_preview`                                       |
+| 本地词典   | `lookup_word`                                                               |
+| 生词本    | `save_vocabulary`、`list_vocabulary`、`update_vocabulary`、`delete_vocabulary` |
+| 视口感知   | `update_reading_context`                                                    |
+| AI 共读  | `start_ai_request`、`cancel_ai_request`                                      |
+| API 配置 | `save_ai_profile`、`test_ai_profile`、`delete_ai_profile`                     |
+| TTS    | `start_tts`、`pause_tts`、`resume_tts`、`stop_tts`                             |
+| 阅读记录   | `save_reading_progress`、`record_reading_activity`                           |
+| 阅读统计   | `get_reading_statistics`                                                    |
+| 离线授权   | `get_machine_code`、`activate_license`、`get_license_status`                  |
+
+统一错误结构：
+
+```
+interface AppError {
+  code: string;
+  message: string;
+  recoverable: boolean;
+}
+```
+
+所有长时间任务采用 `taskId` + Tauri Channel + 取消机制。所有 IPC 输入都必须经过 Rust 参数校验。
+
+Tauri v2 已提供 Command、Channel 及窗口能力权限机制，适合构建这一通信边界。
+
+
+
+## Phase 00 已实现的开发接口
+
+`get_app_status()` 返回产品名；React 启动时读取并显示连接状态。`run_probe({kind, events})` 接受 pdfium、storage、keyring、tts 四项，并通过 Channel<string> 发送开始及完成消息。返回字符串为实际观察结果，失败返回 AppError。此入口使用固定样本，不接收路径、SQL、脚本、密钥或文献内容。其余接口均为后续阶段契约。

@@ -1,0 +1,79 @@
+@import "tailwindcss";
+:root {
+  font-family: "Segoe UI", "Microsoft YaHei", sans-serif;
+  color: #30362e;
+  background: #f5f4ef;
+}
+main {
+  max-width: 860px;
+  padding: 36px clamp(20px, 5vw, 60px);
+}
+header,
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+header {
+  justify-content: space-between;
+  padding-bottom: 18px;
+  border-bottom: 1px solid #cdd3c8;
+}
+strong {
+  font-family: Georgia, serif;
+  font-size: 24px;
+}
+span,
+p,
+output {
+  color: #54614f;
+  font-size: 14px;
+}
+h1 {
+  font-size: 34px;
+  font-weight: 600;
+  margin: 36px 0;
+}
+h2 {
+  font-size: 19px;
+  font-weight: 600;
+}
+section {
+  margin-bottom: 32px;
+}
+p {
+  margin: 8px 0 18px;
+}
+.paper-scroll {
+  overflow: auto;
+}
+.paper {
+  position: relative;
+  width: 520px;
+  --scale-factor: 1;
+  --total-scale-factor: 1;
+  --scale-round-x: 1px;
+  --scale-round-y: 1px;
+}
+.paper canvas {
+  display: block;
+}
+button {
+  background: #e0e8da;
+  padding: 10px 14px;
+  border-radius: 7px;
+  cursor: pointer;
+}
+button:hover {
+  background: #cfddc8;
+}
+button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+output {
+  display: block;
+  min-height: 22px;
+  margin-top: 10px;
+}
