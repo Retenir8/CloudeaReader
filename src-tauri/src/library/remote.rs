@@ -195,6 +195,10 @@ pub fn fetch(input: &str, check: &impl Fn() -> Result<()>) -> Result<(Metadata, 
             let mut meta = Metadata {
                 title,
                 authors,
+                year: m
+                    .pointer("/issued/date-parts/0/0")
+                    .and_then(Value::as_u64)
+                    .and_then(|n| u32::try_from(n).ok()),
                 identifier: Some(doi.clone()),
                 ..Default::default()
             };

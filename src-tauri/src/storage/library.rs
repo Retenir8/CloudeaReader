@@ -1,4 +1,7 @@
-use super::{fault, Result, Store, DATABASE};
+use super::{
+    collections::{add_tag, refresh_search, validate_placement, Placement},
+    fault, Result, Store, DATABASE,
+};
 use rusqlite::{params, OptionalExtension, Transaction};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
@@ -17,6 +20,7 @@ pub struct Metadata {
     pub html: bool,
     pub html_text: Vec<String>,
     pub warning: String,
+    pub year: Option<u32>,
 }
 #[derive(Serialize, Clone)]
 #[serde(rename_all = "camelCase")]
@@ -31,6 +35,40 @@ pub struct Paper {
     pub identifier: Option<String>,
     pub html_available: bool,
     pub warning: String,
+    pub folder_id: Option<String>,
+    pub year: Option<u32>,
+    pub progress: Option<u32>,
+    pub difficulty: Option<u32>,
+}
+pub(super) const PAPER_COLUMNS: &str = "d.id,d.title,d.authors,d.pages,d.created_at,s.byte_len,d.warning,
+    (SELECT group_concat(tag,char(31)) FROM document_tags WHERE document_id=d.id),
+    (SELECT value FROM identifiers WHERE document_id=d.id ORDER BY value LIMIT 1),
+    EXISTS(SELECT 1 FROM identifiers WHERE document_id=d.id AND html_available=1),
+    d.folder_id,d.publication_year,
+    (SELECT MIN(100,(page_index+1)*100/MAX(1,d.pages)) FROM reading_progress WHERE document_id=d.id),
+    (SELECT score FROM library_difficulty WHERE document_id=d.id)";
+impl Paper {
+    pub(super) fn from_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<Self> {
+        let tags: Option<String> = r.get(7)?;
+        Ok(Self {
+            id: r.get(0)?,
+            title: r.get(1)?,
+            authors: r.get(2)?,
+            pages: r.get(3)?,
+            created: r.get(4)?,
+            bytes: r.get(5)?,
+            warning: r.get(6)?,
+            tags: tags
+                .map(|s| s.split('\x1f').map(str::to_owned).collect())
+                .unwrap_or_default(),
+            identifier: r.get(8)?,
+            html_available: r.get(9)?,
+            folder_id: r.get(10)?,
+            year: r.get(11)?,
+            progress: r.get(12)?,
+            difficulty: r.get(13)?,
+        })
+    }
 }
 #[derive(Serialize)]
 pub struct Imported {
@@ -58,30 +96,12 @@ pub fn validate(bytes: &[u8]) -> Result<()> {
 }
 impl Store {
     pub fn papers(&self) -> Result<Vec<Paper>> {
-        let mut stmt=self.repository.0.prepare("SELECT d.id,d.title,d.authors,d.pages,d.created_at,s.byte_len,d.warning,
-   (SELECT group_concat(tag,char(31)) FROM document_tags WHERE document_id=d.id),
-   (SELECT value FROM identifiers WHERE document_id=d.id ORDER BY value LIMIT 1),
-   EXISTS(SELECT 1 FROM identifiers WHERE document_id=d.id AND html_available=1)
-   FROM documents d LEFT JOIN document_sources s ON s.document_id=d.id ORDER BY d.created_at DESC,d.rowid DESC")?;
-        let rows = stmt.query_map([], |r| {
-            let tags: Option<String> = r.get(7)?;
-            Ok(Paper {
-                id: r.get(0)?,
-                title: r.get(1)?,
-                authors: r.get(2)?,
-                pages: r.get(3)?,
-                created: r.get(4)?,
-                bytes: r.get(5)?,
-                warning: r.get(6)?,
-                tags: tags
-                    .into_iter()
-                    .flat_map(|s| s.split('\x1f').map(str::to_owned).collect::<Vec<_>>())
-                    .collect(),
-                identifier: r.get(8)?,
-                html_available: r.get(9)?,
-            })
-        })?;
+        let mut stmt=self.repository.0.prepare(&format!("SELECT {PAPER_COLUMNS} FROM documents d LEFT JOIN document_sources s ON s.document_id=d.id ORDER BY d.created_at DESC,d.rowid DESC"))?;
+        let rows = stmt.query_map([], Paper::from_row)?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+    pub fn paper(&self, id: &str) -> Result<Paper> {
+        self.repository.0.query_row(&format!("SELECT {PAPER_COLUMNS} FROM documents d LEFT JOIN document_sources s ON s.document_id=d.id WHERE d.id=?1"),[id],Paper::from_row).optional()?.ok_or(INVALID)
     }
     pub fn collect_pending(&self) -> Result<()> {
         let mut s = self
@@ -107,7 +127,17 @@ impl Store {
         meta: Metadata,
         target: Option<&str>,
     ) -> Result<Imported> {
+        self.import_organized(bytes, meta, target, Placement::default())
+    }
+    pub fn import_organized(
+        &mut self,
+        bytes: Option<&[u8]>,
+        meta: Metadata,
+        target: Option<&str>,
+        placement: Placement,
+    ) -> Result<Imported> {
         let db = &self.repository.0;
+        let tags = validate_placement(db, &placement)?;
         let mut target = target.map(str::to_owned);
         if let Some(value) = &meta.identifier {
             target = db
@@ -169,12 +199,12 @@ impl Store {
         }
         let tx = self.repository.0.transaction()?;
         tx.execute(
-            "INSERT OR IGNORE INTO documents(id,title,authors,warning) VALUES(?1,?2,?3,?4)",
-            params![id, meta.title, meta.authors, meta.warning],
+            "INSERT OR IGNORE INTO documents(id,title,authors,warning,folder_id,publication_year) VALUES(?1,?2,?3,?4,?5,?6)",
+            params![id, meta.title, meta.authors, meta.warning,placement.folder_id,meta.year],
         )?;
         if let Some(t) = target.as_deref().filter(|t| *t != id) {
             tx.execute("INSERT OR IGNORE INTO document_tags SELECT ?1,tag FROM document_tags WHERE document_id=?2",params![id,t])?;
-            tx.execute("UPDATE documents SET title=(SELECT title FROM documents WHERE id=?2), authors=(SELECT authors FROM documents WHERE id=?2) WHERE id=?1",params![id,t])?;
+            tx.execute("UPDATE documents SET title=(SELECT title FROM documents WHERE id=?2), authors=(SELECT authors FROM documents WHERE id=?2), folder_id=COALESCE(folder_id,(SELECT folder_id FROM documents WHERE id=?2)),publication_year=COALESCE(publication_year,(SELECT publication_year FROM documents WHERE id=?2)) WHERE id=?1",params![id,t])?;
             for table in ["identifiers", "vocabulary_sources"] {
                 tx.execute(
                     &format!("UPDATE {table} SET document_id=?1 WHERE document_id=?2"),
@@ -198,6 +228,16 @@ impl Store {
         if let Some(key) = meta.identifier {
             tx.execute("INSERT INTO identifiers VALUES(?1,?2,?3) ON CONFLICT(value) DO UPDATE SET html_available=excluded.html_available",params![key,id,meta.html])?;
         }
+        if let Some(year) = meta.year {
+            tx.execute(
+                "UPDATE documents SET publication_year=COALESCE(publication_year,?2) WHERE id=?1",
+                params![id, year],
+            )?;
+        }
+        for tag in tags {
+            add_tag(&tx, &id, &tag)?;
+        }
+        refresh_search(&tx, &id)?;
         tx.commit()?;
         Ok(Imported {
             id,
@@ -221,6 +261,7 @@ impl Store {
                 params![id, tag.trim()],
             )?;
         }
+        refresh_search(&tx, id)?;
         tx.commit()?;
         Ok(())
     }

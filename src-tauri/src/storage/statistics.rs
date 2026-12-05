@@ -218,6 +218,9 @@ impl Store {
             })
             .collect();
         let difficulty = self.difficulty(&blocks, &page_time, dictionary)?;
+        if let Some(difficulty) = &difficulty {
+            db.execute("INSERT INTO library_difficulty VALUES(?1,?2) ON CONFLICT(document_id) DO UPDATE SET score=excluded.score",params![id,difficulty.score])?;
+        }
         Ok(ReadingDetail {
             visited_pages: visited.len(),
             total_pages,

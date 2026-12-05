@@ -103,6 +103,66 @@ desktopRun: try {
       );
     }
     await waitFor(() => read(`Boolean(${card})`));
+    if (mode === "full") {
+      const parent = await ipc("save_folder", {
+        id: null,
+        name: "Research fixture",
+        parentId: null,
+      });
+      const child = await ipc("save_folder", {
+        id: null,
+        name: "Nested fixture",
+        parentId: parent,
+      });
+      const tag = await ipc("save_library_tag", {
+        id: null,
+        name: "Peer review",
+        color: "sage",
+      });
+      const second = await ipc("save_library_tag", {
+        id: null,
+        name: "Methods fixture",
+        color: null,
+      });
+      const {
+        papers: [paper],
+      } = await ipc("query_library", {
+        query: {
+          scope: "all",
+          tagIds: [],
+          sort: "recent",
+          search: key,
+          offset: 0,
+        },
+      });
+      await ipc("organize_documents", {
+        request: {
+          ids: [paper.id],
+          moveFolder: true,
+          folderId: child,
+          addTags: [tag, second],
+          removeTags: [],
+        },
+      });
+      const result = await ipc("query_library", {
+        query: {
+          scope: parent,
+          tagIds: [tag, second],
+          sort: "recent",
+          search: key,
+          offset: 0,
+        },
+      });
+      assert.equal(result.total, 1);
+      assert.equal(result.papers[0].folderId, child);
+      await ipc("delete_folder", { id: parent });
+      await ipc("delete_folder", { id: child });
+      await ipc("delete_library_tag", { id: tag });
+      await ipc("delete_library_tag", { id: second });
+      console.log(
+        "Nested collections, two-tag AND query and preserved PDF passed",
+      );
+    }
     const started = performance.now();
     await click("打开原文", card);
     await waitFor(() =>

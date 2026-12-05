@@ -59,7 +59,7 @@ PDF 与 HTML 均视为不可信输入。
 
 宠物不得主动弹窗、主动发声或自动请求模型。
 
-遵循 DESIGN_SYSTEM.md 中的字体、色彩、间距、动画与全屏规则。
+遵循 docs/ui-v3/DESIGN_SPEC.md 和 tokens.json 中的 UI 规范。增量阶段顺序见 docs/UI_V3_ROLLOUT.md。
 
 ## 6. 开发流程
 

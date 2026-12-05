@@ -76,3 +76,7 @@ reading_tick({sessionId, page, visible, idleMs}) 由阅读页定期调用，Rust
 ## Phase 10 授权与备份
 
 license_status 返回设备哈希、有效状态、权限与到期时间。install_license({file}) 接收授权信封，验签成功后写入加密设置。export_backup 和 import_backup 接收备份口令，由 Rust 打开原生文件选择器。恢复成功后前端重新打开活动资料库。
+
+## UI V3 · 书架
+
+library_sidebar({scope}) 返回范围内标签计数与文件夹。query_library({query}) 在 Rust 中组合搜索、目录子树和标签交集。save_folder、delete_folder、save_library_tag、delete_library_tag 及 organize_documents 在加密数据库内执行。start_import 可附带 placement。

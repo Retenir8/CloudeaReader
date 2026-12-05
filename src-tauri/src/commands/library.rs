@@ -1,4 +1,5 @@
 use crate::{pdf, remote, store_commands::AppState};
+use cloudea_reader::storage::collections::{LibraryPage, Organize, Placement, Query, Sidebar};
 use cloudea_reader::{
     policy::RequestOrigin,
     storage::{
@@ -92,6 +93,7 @@ pub fn start_import(
     events: Channel<Event>,
     state: State<'_, AppState>,
     files: State<'_, Files>,
+    placement: Option<Placement>,
 ) -> Result<String> {
     let local = match &input {
         Input::Local { token, .. } => Some(files.get(token)?),
@@ -163,7 +165,12 @@ pub fn start_import(
             progress("保存到加密资料库")?;
             state.with_store(|s| {
                 check()?;
-                s.import(bytes.as_deref(), meta, target.as_deref())
+                match placement {
+                    Some(placement) => {
+                        s.import_organized(bytes.as_deref(), meta, target.as_deref(), placement)
+                    }
+                    None => s.import(bytes.as_deref(), meta, target.as_deref()),
+                }
             })
         };
         let event = match work() {
@@ -190,6 +197,52 @@ async fn run<T: Send + 'static>(
 #[tauri::command]
 pub async fn list_documents(state: State<'_, AppState>) -> Result<Vec<Paper>> {
     run(state, |s| s.papers()).await
+}
+#[tauri::command]
+pub async fn get_document(state: State<'_, AppState>, id: String) -> Result<Paper> {
+    run(state, move |s| s.paper(&id)).await
+}
+#[tauri::command]
+pub async fn library_sidebar(state: State<'_, AppState>, scope: String) -> Result<Sidebar> {
+    run(state, move |s| s.library_sidebar(&scope)).await
+}
+#[tauri::command]
+pub async fn query_library(state: State<'_, AppState>, query: Query) -> Result<LibraryPage> {
+    run(state, move |s| s.query_library(query)).await
+}
+#[tauri::command]
+pub async fn set_collapsed_folders(state: State<'_, AppState>, ids: Vec<String>) -> Result<()> {
+    run(state, move |s| s.set_collapsed_folders(ids)).await
+}
+#[tauri::command]
+pub async fn save_folder(
+    state: State<'_, AppState>,
+    id: Option<String>,
+    name: String,
+    parent_id: Option<String>,
+) -> Result<String> {
+    run(state, move |s| s.save_folder(id, name, parent_id)).await
+}
+#[tauri::command]
+pub async fn delete_folder(state: State<'_, AppState>, id: String) -> Result<Option<String>> {
+    run(state, move |s| s.delete_folder(&id)).await
+}
+#[tauri::command]
+pub async fn save_library_tag(
+    state: State<'_, AppState>,
+    id: Option<String>,
+    name: String,
+    color: Option<String>,
+) -> Result<String> {
+    run(state, move |s| s.save_library_tag(id, name, color)).await
+}
+#[tauri::command]
+pub async fn delete_library_tag(state: State<'_, AppState>, id: String) -> Result<()> {
+    run(state, move |s| s.delete_library_tag(&id)).await
+}
+#[tauri::command]
+pub async fn organize_documents(state: State<'_, AppState>, request: Organize) -> Result<()> {
+    run(state, move |s| s.organize_documents(request)).await
 }
 #[tauri::command]
 pub async fn set_document_tags(

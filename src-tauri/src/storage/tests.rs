@@ -382,3 +382,100 @@ fn reading_ledger_and_difficulty_use_persisted_activity_and_real_dictionary() {
         .as_u64()
         .is_some_and(|value| value <= 100));
 }
+
+#[test]
+fn folders_and_tags_preserve_documents_and_query_combined_scope() {
+    use crate::storage::{
+        collections::{Organize, Placement, Query},
+        library::Metadata,
+    };
+    use serde_json::{json, to_value};
+    let root = tempfile::tempdir().unwrap();
+    let vault = Memory::default();
+    let mut store = Store::with_credential(root.path(), &vault).unwrap();
+    let parent = store.save_folder(None, "Methods".into(), None).unwrap();
+    let child = store
+        .save_folder(None, "Named systems".into(), Some(parent.clone()))
+        .unwrap();
+    assert_eq!(
+        store
+            .save_folder(Some(parent.clone()), "Methods".into(), Some(child.clone()))
+            .unwrap_err()
+            .code,
+        "FOLDER_CYCLE"
+    );
+    assert_eq!(
+        store
+            .save_folder(None, "methods".into(), None)
+            .unwrap_err()
+            .code,
+        "COLLECTION_NAME_EXISTS"
+    );
+    let tag = store
+        .save_library_tag(None, "checked".into(), Some("mistBlue".into()))
+        .unwrap();
+    let other = store
+        .save_library_tag(None, "translation".into(), None)
+        .unwrap();
+    let entry = store
+        .import_organized(
+            Some(include_bytes!("../../../public/specimen.pdf")),
+            Metadata {
+                title: "A method for robust reading".into(),
+                pages: Some(1),
+                ..Default::default()
+            },
+            None,
+            Placement {
+                folder_id: Some(child.clone()),
+                tag_ids: vec![tag.clone()],
+            },
+        )
+        .unwrap();
+    let query = |scope: &str, tags: Vec<String>| -> Query {
+        serde_json::from_value(
+            json!({"scope":scope,"search":"robust","tagIds":tags,"offset":0,"sort":"recent"}),
+        )
+        .unwrap()
+    };
+    assert_eq!(
+        to_value(
+            store
+                .query_library(query(&parent, vec![tag.clone(), other.clone()]))
+                .unwrap()
+        )
+        .unwrap()["total"],
+        0
+    );
+    let organize:Organize=serde_json::from_value(json!({"ids":[entry.id],"moveFolder":false,"folderId":null,"addTags":[other],"removeTags":[]})).unwrap();
+    store.organize_documents(organize).unwrap();
+    store.set_collapsed_folders(vec![parent.clone()]).unwrap();
+    store
+        .save_library_tag(Some(tag.clone()), "verified".into(), None)
+        .unwrap();
+    let item = to_value(
+        store
+            .query_library(query(&parent, vec![tag.clone(), other.clone()]))
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(item["papers"][0]["folderId"], child);
+    assert!(item["papers"][0]["tags"]
+        .as_array()
+        .unwrap()
+        .contains(&json!("verified")));
+    store.delete_library_tag(&tag).unwrap();
+    store.delete_folder(&parent).unwrap();
+    drop(store);
+    let store = Store::with_credential(root.path(), &vault).unwrap();
+    assert_eq!(
+        store.paper(&entry.id).unwrap().folder_id.as_deref(),
+        Some(child.as_str())
+    );
+    assert_eq!(store.paper(&entry.id).unwrap().tags, ["translation"]);
+    assert_eq!(
+        to_value(store.library_sidebar("all").unwrap()).unwrap()["folders"][0]["parentId"],
+        serde_json::Value::Null
+    );
+    assert_eq!(store.read_pdf(&entry.id, 0, 5).unwrap(), b"%PDF-");
+}

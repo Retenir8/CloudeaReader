@@ -6,6 +6,7 @@ import { StoragePanel } from "./StoragePanel";
 import { Bookshelf } from "./pages/Bookshelf/Bookshelf";
 import { runProbe, errorMessage, type Probe } from "./services/ipc";
 import "./style.css";
+import "./editorial.css";
 const checks: [Probe, string][] = [
   ["pdfium", "提取字符坐标"],
   ["storage", "验证加密数据库"],
