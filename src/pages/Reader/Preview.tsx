@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -28,6 +28,17 @@ import { FrameSelection } from "../../features/companion/FrameSelection";
 import { useReadingContext } from "../../features/companion/useReadingContext";
 import { useReadingClock } from "../../features/statistics/useReadingClock";
 import { ReadingDetail } from "../../features/statistics/Statistics";
+import { AnnotationLayer } from "../../features/reading-tools/AnnotationLayer";
+import {
+  MarkCard,
+  NoteEditor,
+  type Editor,
+} from "../../features/reading-tools/AnnotationCards";
+import {
+  useAnnotations,
+  type Annotation,
+} from "../../features/reading-tools/annotations";
+import { fromPdfRect, toPdfRect } from "../../features/reading-tools/geometry";
 type Theme = "paper" | "green" | "dark";
 type Position = {
   pageIndex: number;
@@ -59,6 +70,12 @@ export function Preview({
   const [feed, setFeed] = useState<Feed>();
   const feedNumber = useRef(0);
   const [indexRequested, setIndexRequested] = useState(false);
+  const [editor, setEditor] = useState<Editor>();
+  const [markCard, setMarkCard] = useState<{
+    records: Annotation[];
+    box: DOMRect;
+  }>();
+  const [quietMarks, setQuietMarks] = useState(false);
   const reference = useReferencePreview();
   const exitReflow = useRef<(() => void) | null>(null);
   function toggleReflow() {
@@ -71,7 +88,8 @@ export function Preview({
     window.getSelection()?.removeAllRanges();
     const pageView = viewer.current?.getPageView(pageIndex);
     if (!pageView || !viewer.current) return;
-    const viewport = pageView.viewport;
+    const viewport =
+      pageView.pdfPage?.getViewport({ scale: 1 }) ?? pageView.viewport;
     const [x, y] = viewport.convertToPdfPoint(
       region.x * viewport.width,
       region.y * viewport.height,
@@ -93,7 +111,11 @@ export function Preview({
       goTo(anchor.pageIndex, anchor.regions[0], anchor.regions);
   }
   function readSelection() {
-    if (root.current) setSelection(captureSelection(root.current));
+    if (root.current && !editor) {
+      const captured = captureSelection(root.current, viewports);
+      setSelection(captured);
+      if (captured) setMarkCard(undefined);
+    }
   }
   async function askPet(text: SelectedText) {
     const token = ++feedNumber.current;
@@ -108,6 +130,14 @@ export function Preview({
   }
   const host = useRef<HTMLDivElement>(null),
     viewer = useRef<PDFViewer | null>(null);
+  const viewports = useCallback((pageIndex: number) => {
+    const view = viewer.current?.getPageView(pageIndex);
+    if (!view?.pdfPage) return;
+    return {
+      current: view.viewport,
+      original: view.pdfPage.getViewport({ scale: 1 }),
+    };
+  }, []);
   const latest = useRef<Position | null>(null),
     themeRef = useRef<Theme>("paper");
   const [theme, setTheme] = useState<Theme>("paper"),
@@ -117,6 +147,22 @@ export function Preview({
     [bar, setBar] = useState(true),
     [menu, setMenu] = useState(false);
   const index = useDocumentIndex(paper.id, indexRequested || reflow);
+  const marks = useAnnotations(paper.id, index.ready);
+  function clearSelection() {
+    window.getSelection()?.removeAllRanges();
+    setSelection(null);
+  }
+  function jumpMark(record: Annotation) {
+    const span = record.spans.find((s) => s.anchor.regions.length > 0);
+    if (!span) return;
+    const v = viewports(span.anchor.pageIndex);
+    const rectangles =
+      span.pdfRegions.length && v
+        ? span.pdfRegions.map((r) => fromPdfRect(r, v.original))
+        : span.anchor.regions;
+    setMarkCard(undefined);
+    goTo(span.anchor.pageIndex, rectangles[0], rectangles);
+  }
   const mentions = useMentions(paper.id, page - 1, index.ready);
   const pet = useReadingContext({
     id: paper.id,
@@ -135,7 +181,11 @@ export function Preview({
     if (!node) return;
     const overlay = document.createElement("div");
     overlay.className = "source-highlight";
-    for (const region of highlight.regions) {
+    const transform = viewports(highlight.pageIndex);
+    for (const source of highlight.regions) {
+      const region = transform
+        ? fromPdfRect(toPdfRect(source, transform.original), transform.current)
+        : source;
       const span = document.createElement("span");
       Object.assign(span.style, {
         left: `${region.x * 100}%`,
@@ -151,7 +201,7 @@ export function Preview({
       clearTimeout(timer);
       overlay.remove();
     };
-  }, [highlight]);
+  }, [highlight, viewports]);
   const hide = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   function wake() {
     setBar(true);
@@ -339,13 +389,17 @@ export function Preview({
   return (
     <main
       ref={root}
-      className={"reading theme-" + theme + (petHidden ? "" : " pet-visible")}
+      className={
+        "reading editorial theme-" + theme + (petHidden ? "" : " pet-visible")
+      }
       onPointerMove={wake}
       onFocus={wake}
       onPointerUp={(event) => {
         if (!(
           event.target instanceof Element &&
-          event.target.closest(".reading-popover,.companion")
+          event.target.closest(
+            ".reading-popover,.companion,.annotation-edge,.annotation-feedback",
+          )
         ))
           readSelection();
       }}
@@ -446,6 +500,21 @@ export function Preview({
             <button onClick={() => zoom(0.8)}>缩小</button>
             <button onClick={() => zoom(1.25)}>放大</button>
             <button onClick={fit}>适应宽度</button>
+            <button
+              onClick={() => {
+                if (viewer.current)
+                  viewer.current.pagesRotation =
+                    (viewer.current.pagesRotation + 90) % 360;
+              }}
+            >
+              旋转 90°
+            </button>
+            <button
+              aria-pressed={quietMarks}
+              onClick={() => setQuietMarks(!quietMarks)}
+            >
+              隐藏页边批注
+            </button>
             <button onClick={full}>全屏</button>
             {!reflow && (
               <button
@@ -511,11 +580,83 @@ export function Preview({
           id={paper.id}
           selected={selection}
           ask={(text) => void askPet(text)}
-          close={() => {
-            window.getSelection()?.removeAllRanges();
-            setSelection(null);
+          close={clearSelection}
+          highlight={(color) =>
+            void marks
+              .create(selection.spans ?? [{ selection: selection.text }], color)
+              .then((saved) => {
+                if (saved) clearSelection();
+              })
+          }
+          annotate={() => {
+            setMarkCard(undefined);
+            setEditor({ capture: selection, box: selection.box });
+            clearSelection();
           }}
         />
+      )}
+      <AnnotationLayer
+        root={root}
+        records={marks.records}
+        page={page}
+        reflow={reflow}
+        viewports={viewports}
+        open={(records, box) => {
+          if (!editor) {
+            clearSelection();
+            setMarkCard({ records, box });
+          }
+        }}
+        compact={false}
+        quiet={quietMarks}
+      />
+      {markCard && (
+        <MarkCard
+          {...markCard}
+          close={() => setMarkCard(undefined)}
+          edit={(record) => {
+            setEditor({ record, box: markCard.box });
+            setMarkCard(undefined);
+          }}
+          choose={(record, color) =>
+            void marks.amend(record, color).then((saved) => {
+              if (saved) setMarkCard(undefined);
+            })
+          }
+          remove={(record) =>
+            void marks.remove(record.id).then((saved) => {
+              if (saved) setMarkCard(undefined);
+            })
+          }
+          jump={jumpMark}
+        />
+      )}
+      {editor && (
+        <NoteEditor
+          source={editor}
+          close={() => setEditor(undefined)}
+          busy={marks.pending}
+          save={(note) =>
+            "record" in editor
+              ? marks.amend(editor.record, undefined, note)
+              : marks.create(
+                  editor.capture.spans ?? [{ selection: editor.capture.text }],
+                  undefined,
+                  note,
+                )
+          }
+        />
+      )}
+      {marks.status && (
+        <div className="annotation-feedback reading-popover" role="status">
+          {marks.status}{" "}
+          {marks.undo && (
+            <button onClick={() => void marks.revert()}>撤销</button>
+          )}
+          <button aria-label="关闭标记提示" onClick={marks.dismiss}>
+            ×
+          </button>
+        </div>
       )}
       {reference.shown && (
         <ReferencePreview

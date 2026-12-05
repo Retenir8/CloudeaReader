@@ -80,3 +80,7 @@ license_status 返回设备哈希、有效状态、权限与到期时间。insta
 ## UI V3 · 书架
 
 library_sidebar({scope}) 返回范围内标签计数与文件夹。query_library({query}) 在 Rust 中组合搜索、目录子树和标签交集。save_folder、delete_folder、save_library_tag、delete_library_tag 及 organize_documents 在加密数据库内执行。start_import 可附带 placement。
+
+## UI V3 · 高光与批注
+
+list_annotations、create_annotation、update_annotation、delete_annotation 基于文献 ID。create_annotation 接收多选区，Rust 重新生成该文献 SourceAnchor。原版分段额外存储 CropBox 归一化矩形和引文上下文，重排用 Unicode 码点偏移。推断位置不可用时保留原版回溯。

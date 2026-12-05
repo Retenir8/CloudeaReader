@@ -531,3 +531,174 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+.editorial.reading {
+  background: var(--reader-canvas);
+}
+.editorial.theme-green {
+  --canvas: #efe9dc;
+  --reader-canvas: #efe9dc;
+  --surface: #f7f1e4;
+  --paper: #fbf4e5;
+  --ink: #352f24;
+  --muted: #766b58;
+  --border: #ddd4c2;
+  --accent: #536b4d;
+  --soft: #e8e1d4;
+  --selection: #e8dcba;
+}
+.editorial.theme-dark {
+  --canvas: #202622;
+  --reader-canvas: #202622;
+  --surface: #282f2a;
+  --paper: #252c28;
+  --ink: #e6e9e3;
+  --muted: #a8b3aa;
+  --border: #414b44;
+  --accent: #a6c5ae;
+  --soft: #35483c;
+  --focus: #a6c5ae;
+  --selection: #435d49;
+}
+.editorial .reading-popover {
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--border);
+  box-shadow: 0 7px 24px #24242614;
+}
+.editorial .reading-popover header {
+  padding-bottom: 6px;
+  border-color: var(--border);
+}
+.editorial .reading-popover strong {
+  font: 630 14px/1.4 var(--ui);
+}
+.annotation-paint,
+.annotation-edge {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 4;
+}
+.annotation-paint span,
+.annotation-edge button {
+  position: fixed;
+}
+[data-color="amber"] {
+  --mark: var(--amber);
+}
+[data-color="sage"] {
+  --mark: var(--sage);
+}
+[data-color="mistBlue"] {
+  --mark: var(--mist-blue);
+}
+[data-color="rose"] {
+  --mark: var(--rose);
+}
+.annotation-paint span {
+  background: var(--mark);
+  opacity: 0.35;
+  border-radius: 1px;
+}
+.theme-dark .annotation-paint span {
+  opacity: 0.25;
+}
+.annotation-edge {
+  z-index: 6;
+}
+.annotation-edge button {
+  pointer-events: auto;
+}
+.editorial .margin-note {
+  display: flex;
+  gap: 6px;
+  align-items: flex-start;
+  line-height: 1.35;
+  padding: 8px;
+  overflow: hidden;
+  text-align: left;
+}
+.margin-note i,
+.mark-palette i {
+  display: inline-block;
+  flex: 0 0 auto;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--mark);
+}
+.margin-note span {
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  font-size: 12px;
+  color: var(--ink);
+}
+.editorial .margin-note.compact {
+  justify-content: center;
+  align-items: center;
+}
+.margin-overflow {
+  right: 12px;
+  bottom: 104px;
+}
+.mark-palette {
+  display: flex;
+  gap: 4px;
+  margin-top: 8px;
+}
+.editorial .mark-palette button {
+  width: 36px;
+  padding: 4px;
+  display: grid;
+  place-items: center;
+}
+.mark-palette i {
+  width: 19px;
+  height: 19px;
+  box-shadow: inset 0 0 0 1px #25252522;
+}
+.editorial .selection-tools {
+  max-width: min(360px, calc(100vw - 24px));
+  padding: 6px;
+}
+.editorial .selection-tools button {
+  padding-inline: 6px;
+}
+.editorial .selection-tools .actions {
+  gap: 4px;
+}
+.editorial .note-editor {
+  right: 20px;
+  width: min(288px, calc(100vw - 40px));
+  max-height: min(68vh, 420px);
+  z-index: 60;
+}
+.note-editor blockquote {
+  margin: 7px 0;
+  padding-inline-start: 9px;
+  border-inline-start: 2px solid var(--reader-progress);
+  color: var(--muted);
+  white-space: pre-wrap;
+  max-height: 100px;
+  overflow: auto;
+}
+.note-editor textarea {
+  width: 100%;
+  resize: vertical;
+}
+.note-editor .note-full {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--ink);
+}
+.annotation-feedback {
+  left: 16px;
+  bottom: 16px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  z-index: 62;
+}

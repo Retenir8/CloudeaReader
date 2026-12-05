@@ -2,6 +2,8 @@ import { useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { errorMessage } from "../../services/ipc";
 import type { Capture, SelectedText } from "./anchors";
+import { Palette } from "./AnnotationCards";
+import type { Color } from "./annotations";
 
 type Definition = { word: string; phonetic: string; definition: string };
 
@@ -10,15 +12,20 @@ export function SelectionTools({
   selected,
   close,
   ask,
+  highlight,
+  annotate,
 }: {
   id: string;
   selected: Capture;
   close: () => void;
   ask?: (text: SelectedText) => void;
+  highlight: (color: Color) => void;
+  annotate: () => void;
 }) {
   const [result, setResult] = useState<Definition | null>();
   const [status, setStatus] = useState("");
   const [pending, setPending] = useState(false);
+  const [mode, setMode] = useState<"colors" | "more">();
   const isWord = /^[^\p{L}]*[a-z][a-z'’\-]{0,79}[^\p{L}]*$/iu.test(
     selected.text.quote,
   );
@@ -65,21 +72,36 @@ export function SelectionTools({
       }}
     >
       <div className="actions">
+        <button
+          onClick={() => setMode(mode === "colors" ? undefined : "colors")}
+        >
+          高光
+        </button>
+        <button onClick={annotate}>批注</button>
+        {ask && <button onClick={() => ask(selected.text)}>问金毛</button>}
         {isWord && (
-          <>
-            <button disabled={pending} onClick={() => void act(false)}>
-              查词
-            </button>
-            <button disabled={pending} onClick={() => void act(true)}>
-              收藏
-            </button>
-          </>
+          <button
+            aria-label="更多划词操作"
+            onClick={() => setMode(mode === "more" ? undefined : "more")}
+          >
+            更多
+          </button>
         )}
-        {ask && <button onClick={() => ask(selected.text)}>问宠物</button>}
         <button aria-label="关闭划词工具" onClick={close}>
           ×
         </button>
       </div>
+      {mode === "colors" && <Palette choose={highlight} />}
+      {mode === "more" && isWord && (
+        <div className="actions">
+          <button disabled={pending} onClick={() => void act(false)}>
+            查词
+          </button>
+          <button disabled={pending} onClick={() => void act(true)}>
+            收藏
+          </button>
+        </div>
+      )}
       {status && <div role="status">{status}</div>}
       {result === null && <p>本地词典无匹配词条</p>}
       {result && (

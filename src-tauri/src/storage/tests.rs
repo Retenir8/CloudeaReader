@@ -479,3 +479,61 @@ fn folders_and_tags_preserve_documents_and_query_combined_scope() {
     );
     assert_eq!(store.read_pdf(&entry.id, 0, 5).unwrap(), b"%PDF-");
 }
+
+#[test]
+fn annotation_save_deduplication_and_restore_are_source_scoped() {
+    use super::annotations::{Color, MarkSelection};
+    use serde_json::{json, to_value};
+    let root = tempfile::tempdir().unwrap();
+    let vault = Memory::default();
+    let mut store = Store::with_credential(root.path(), &vault).unwrap();
+    let bytes = include_bytes!("../../../public/specimen.pdf");
+    let paper = store
+        .import(
+            Some(bytes),
+            library::Metadata {
+                title: "marks".into(),
+                pages: Some(2),
+                ..Default::default()
+            },
+            None,
+        )
+        .unwrap();
+    let rect = json!({"x":0.1,"y":0.2,"w":0.3,"h":0.05});
+    let spans = |last| -> Vec<MarkSelection> {
+        serde_json::from_value(json!([{
+            "selection":{"pageIndex":0,"quote":"Reading","regions":[rect]},"pdfRegions":[rect],"prefix":"","suffix":" in context"
+        },{
+            "selection":{"pageIndex":last,"quote":"Context","regions":[rect]},"pdfRegions":[rect]
+        }])).unwrap()
+    };
+    assert!(store
+        .create_annotation(&paper.id, spans(2), Some(Color::Rose), None)
+        .is_err());
+    let create = to_value(
+        store
+            .create_annotation(&paper.id, spans(1), Some(Color::Rose), None)
+            .unwrap(),
+    )
+    .unwrap();
+    let mark = create["record"]["id"].as_str().unwrap();
+    assert_eq!(create["record"]["spans"].as_array().unwrap().len(), 2);
+    let edit = to_value(
+        store
+            .create_annotation(&paper.id, spans(1), None, Some("标注".into()))
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(edit["record"]["id"], mark);
+    assert_eq!(edit["record"]["color"], "rose");
+    assert!(store
+        .update_annotation("other", mark, None, Some("wrong document".into()))
+        .is_err());
+    drop(store);
+    let store = Store::with_credential(root.path(), &vault).unwrap();
+    let rows = to_value(store.list_annotations(&paper.id).unwrap()).unwrap();
+    assert_eq!(rows[0]["note"], "标注");
+    assert_eq!(store.read_pdf(&paper.id, 0, bytes.len()).unwrap(), bytes);
+    store.delete_annotation(&paper.id, mark).unwrap();
+    assert!(store.list_annotations(&paper.id).unwrap().is_empty());
+}

@@ -213,7 +213,36 @@ desktopRun: try {
       "none",
     );
     await send("Emulation.setEmulatedMedia", { features: [] });
+    await read(`(()=>{
+      const node=[...document.querySelectorAll('.page[data-page-number="1"] .textLayer span')].find(e=>e.textContent.startsWith('Reading')&&e.firstChild?.nodeType===3);
+      const r=document.createRange();r.setStart(node.firstChild,0);r.setEnd(node.firstChild,7);
+      getSelection().removeAllRanges();getSelection().addRange(r);
+      node.dispatchEvent(new PointerEvent('pointerup',{bubbles:true}));
+    })()`);
+    await click("高光");
+    await read(
+      "document.querySelector('button[aria-label=浅玫瑰高光]').click()",
+    );
+    await waitFor(() =>
+      read("!!document.querySelector('.annotation-paint [data-color=rose]')"),
+    );
     await click("阅读设置");
+    await click("旋转 90°");
+    await waitFor(() =>
+      read(
+        "(()=>{const r=document.querySelector('.annotation-paint [data-color=rose]')?.getBoundingClientRect();return !!r && r.height>r.width})()",
+      ),
+    );
+    for (let i = 0; i < 3; i++) await click("旋转 90°");
+    await waitFor(() =>
+      read(
+        "(()=>{const r=document.querySelector('.annotation-paint [data-color=rose]')?.getBoundingClientRect();return !!r && r.width>r.height})()",
+      ),
+    );
+    await click("撤销");
+    await waitFor(() =>
+      read("!document.querySelector('.annotation-paint [data-mark]')"),
+    );
     await click("框选文字");
     const box = await read(`(()=>{
       const layer=document.querySelector('.page[data-page-number="1"] .textLayer');
@@ -235,7 +264,7 @@ desktopRun: try {
         clickCount: 1,
       });
     }
-    await click("问宠物");
+    await click("问金毛");
     await waitFor(() =>
       read(
         "document.querySelector('.pet-attachment blockquote')?.textContent==='Reading'",
@@ -273,13 +302,55 @@ desktopRun: try {
     await read(
       "document.querySelector('.reference-card button[aria-label]').click()",
     );
-    await read(`(()=>{
+    const selectTerm = () =>
+      read(`(()=>{
       const p=[...document.querySelectorAll('[data-reflow-text]')].find(e=>e.textContent.startsWith('Robustness'));
       const text=p.firstChild.firstChild;
       const range=document.createRange();range.setStart(text,0);range.setEnd(text,10);
       const sel=window.getSelection();sel.removeAllRanges();sel.addRange(range);
       p.dispatchEvent(new PointerEvent('pointerup',{bubbles:true}));
     })()`);
+    await selectTerm();
+    await click("高光");
+    await read("document.querySelector('button[aria-label=雾蓝高光]').click()");
+    await waitFor(() =>
+      read(
+        "!!document.querySelector('.annotation-paint [data-color=mistBlue]')",
+      ),
+    );
+    await click("撤销");
+    await waitFor(() =>
+      read("!document.querySelector('.annotation-paint [data-mark]')"),
+    );
+    await selectTerm();
+    await click("高光");
+    await read("document.querySelector('button[aria-label=琥珀高光]').click()");
+    await waitFor(() =>
+      read("!!document.querySelector('.annotation-paint [data-mark]')"),
+    );
+    await selectTerm();
+    await click("批注");
+    await read(
+      "(()=>{const t=document.querySelector('.note-editor textarea');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(t,'实测页边批注');t.dispatchEvent(new Event('input',{bubbles:true}));})()",
+    );
+    await click("保存批注");
+    await waitFor(() =>
+      read(
+        "!!document.querySelector('.margin-note') && !document.querySelector('.note-editor')",
+      ),
+    );
+    const notes = await ipc("list_annotations", {
+      document: (await ipc("list_documents", {})).find((p) => p.title === key)
+        .id,
+    });
+    assert.equal(notes.length, 1);
+    assert.equal(notes[0].note, "实测页边批注");
+    assert.equal(notes[0].color, "amber");
+    await selectTerm();
+    await click("更多");
+    console.log(
+      "Reflow highlighter, undo and persisted margin annotation passed",
+    );
     const lookupTimes = [];
     for (let i = 0; i < 5; i++) {
       const result = await send("Runtime.evaluate", {
@@ -307,7 +378,7 @@ desktopRun: try {
         "document.querySelector('.selection-tools [role=status]')?.textContent==='已收藏'",
       ),
     );
-    await click("问宠物");
+    await click("问金毛");
     await waitFor(() =>
       read(
         "document.querySelector('.pet-attachment blockquote')?.textContent==='Robustness'",
@@ -405,7 +476,7 @@ desktopRun: try {
         const s=getSelection();s.removeAllRanges();s.addRange(r);
         p.dispatchEvent(new PointerEvent('pointerup',{bubbles:true}));
       })()`);
-      await click("问宠物");
+      await click("问金毛");
       await waitFor(() => read("!!document.querySelector('.ai-choices')"));
       await read(`(()=>{
         const select=document.querySelector('.ai-choices select');

@@ -115,6 +115,7 @@ pub enum Audit {
     Opened,
     Checked,
 }
+pub mod annotations;
 pub mod backup;
 pub mod collections;
 #[cfg(test)]

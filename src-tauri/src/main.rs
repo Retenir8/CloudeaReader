@@ -22,6 +22,9 @@ mod probes;
 #[path = "library/remote.rs"]
 mod remote;
 use library_commands::*;
+#[path = "commands/marks.rs"]
+mod marks_commands;
+use marks_commands::*;
 #[path = "commands/pet.rs"]
 mod pet_commands;
 use pet_commands::*;
@@ -136,6 +139,10 @@ fn main() {
             start_parse,
             get_document_blocks,
             resolve_anchor,
+            list_annotations,
+            create_annotation,
+            update_annotation,
+            delete_annotation,
             selection_anchor,
             lookup_word,
             bookmark_word,

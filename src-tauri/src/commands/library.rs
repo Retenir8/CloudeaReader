@@ -185,7 +185,7 @@ pub fn start_import(
     });
     Ok(id)
 }
-async fn run<T: Send + 'static>(
+pub(crate) async fn run<T: Send + 'static>(
     state: State<'_, AppState>,
     f: impl FnOnce(&mut Store) -> Result<T> + Send + 'static,
 ) -> Result<T> {
