@@ -4,14 +4,10 @@ use cloudea_reader::storage::{
     library::INVALID,
     Result, BUSY, IO,
 };
-#[cfg(debug_assertions)]
-use serde::Serialize;
 use std::{
     sync::{Arc, Mutex},
     time::SystemTime,
 };
-#[cfg(debug_assertions)]
-use tauri::ipc::Channel;
 use tauri::State;
 use uuid::Uuid;
 
@@ -24,8 +20,6 @@ pub(crate) struct ReaderSession {
     pub(crate) context: Option<ReadingContext>,
     updated_at: SystemTime,
     sequence: u32,
-    #[cfg(debug_assertions)]
-    demo: Option<Uuid>,
     pub(crate) ai: crate::ai_commands::SessionAi,
     pub(crate) clock: cloudea_reader::storage::statistics::Clock,
 }
@@ -38,8 +32,6 @@ impl ReadingSessions {
             context: None,
             updated_at: SystemTime::now(),
             sequence: 0,
-            #[cfg(debug_assertions)]
-            demo: None,
             ai: Default::default(),
             clock: Default::default(),
         });
@@ -100,70 +92,39 @@ pub async fn sync_reader_context(
     .map_err(|_| IO)?
 }
 
-#[cfg(debug_assertions)]
-#[derive(Clone, Serialize)]
-#[serde(tag = "type", rename_all = "camelCase")]
-pub enum DemoEvent {
-    Delta { text: &'static str },
-    Done,
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PetPreferences {
+    small: bool,
+    sleep_seconds: u32,
 }
-
-#[cfg(debug_assertions)]
-#[tauri::command]
-pub fn start_pet_demo(
-    sessions: State<'_, ReadingSessions>,
-    session_id: String,
-    events: Channel<DemoEvent>,
-) -> Result<String> {
-    let session_id = Uuid::parse_str(&session_id).map_err(|_| INVALID)?;
-    let task = Uuid::new_v4();
-    sessions.access(session_id, |session| session.demo = Some(task))?;
-    let sessions = sessions.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        for text in [
-            "这是本机交互演示。",
-            "气泡正在逐段显示文本。",
-            "配置模型后即可发送实际问题。",
-        ] {
-            std::thread::sleep(std::time::Duration::from_millis(300));
-            if !sessions
-                .access(session_id, |s| s.demo == Some(task))
-                .unwrap_or(false)
-                || events.send(DemoEvent::Delta { text }).is_err()
-            {
-                return;
-            }
+impl Default for PetPreferences {
+    fn default() -> Self {
+        Self {
+            small: false,
+            sleep_seconds: 60,
         }
-        let complete = sessions
-            .access(session_id, |s| {
-                if s.demo != Some(task) {
-                    return false;
-                }
-                s.demo = None;
-                true
-            })
-            .unwrap_or(false);
-        if complete {
-            let _ = events.send(DemoEvent::Done);
-        }
-    });
-    Ok(task.to_string())
+    }
 }
-
-#[cfg(debug_assertions)]
 #[tauri::command]
-pub fn stop_pet_demo(
-    sessions: State<'_, ReadingSessions>,
-    session_id: String,
-    task_id: String,
-) -> Result<()> {
-    let session_id = Uuid::parse_str(&session_id).map_err(|_| INVALID)?;
-    let task_id = Uuid::parse_str(&task_id).map_err(|_| INVALID)?;
-    sessions.access(session_id, |s| {
-        if s.demo == Some(task_id) {
-            s.demo = None;
-        }
+pub async fn get_pet_preferences(state: State<'_, AppState>) -> Result<PetPreferences> {
+    crate::library_commands::run(state, |s| {
+        Ok(s.repository.setting("golden_pet")?.unwrap_or_default())
     })
+    .await
+}
+#[tauri::command]
+pub async fn set_pet_preferences(
+    state: State<'_, AppState>,
+    preferences: PetPreferences,
+) -> Result<()> {
+    if !matches!(preferences.sleep_seconds, 60 | 120 | 300) {
+        return Err(INVALID);
+    }
+    crate::library_commands::run(state, move |s| {
+        s.repository.set_setting("golden_pet", &preferences)
+    })
+    .await
 }
 
 #[cfg(test)]

@@ -4,10 +4,10 @@ import { transition } from "./state";
 describe("companion state", () => {
   it("waits for a first delta and keeps the partial answer state after stopping", () => {
     expect(transition("idle", "delta")).toBe("idle");
-    expect(transition("listening", "send")).toBe("thinking");
+    expect(transition("listening", "started")).toBe("thinking");
     expect(transition("thinking", "delta")).toBe("streaming");
-    expect(transition("streaming", "cancel")).toBe("completed");
-    expect(transition("thinking", "cancel")).toBe("idle");
+    expect(transition("streaming", "cancel")).toBe("listening");
+    expect(transition("thinking", "cancel")).toBe("listening");
   });
 
   it("sleeps only while idle and can resume from a failed response", () => {

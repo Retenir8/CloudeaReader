@@ -208,7 +208,7 @@ desktopRun: try {
     });
     assert.equal(
       await read(
-        "getComputedStyle(document.querySelector('.pet-body svg')).animationName",
+        "getComputedStyle(document.querySelector('.pet-body img')).animationName",
       ),
       "none",
     );
@@ -389,23 +389,9 @@ desktopRun: try {
         "document.querySelector('.pet-location').textContent.includes('64')",
       ),
     );
-    await click("演示回复");
-    await waitFor(() =>
-      read(
-        "document.querySelector('.companion').dataset.petState==='streaming'",
-      ),
-    );
-    await click("停止");
-    await waitFor(() =>
-      read(
-        "document.querySelector('.companion').dataset.petState==='completed'",
-      ),
-    );
-    await click("继续提问");
-    await click("演示回复");
-    await waitFor(() =>
-      read(
-        "document.querySelector('.pet-answer')?.textContent.includes('配置模型后') && document.querySelector('.companion').dataset.petState==='completed'",
+    assert.ok(
+      await read(
+        "document.querySelector('.pet-body img[data-state=listening]')?.naturalWidth===384 && !document.querySelector('.ai-choices')",
       ),
     );
     await click("隐藏", "document.querySelector('.pet-bubble')");
@@ -432,6 +418,7 @@ desktopRun: try {
       assert.equal(body.model, "cloudea-fixture");
       assert.ok(body.messages[1].content.includes("Robustness"));
       calls++;
+      await delay(450);
       res.writeHead(200, { "Content-Type": "text/event-stream" });
       res.write(
         'data: {"choices":[{"delta":{"content":"已验证 [S1] "}}]}\r\n\r\n',
@@ -491,6 +478,9 @@ desktopRun: try {
       assert.equal(calls, 0, "preview must never send requests");
       await click("确认发送");
       await waitFor(() =>
+        read("!!document.querySelector('.pet-body img[data-state=thinking]')"),
+      );
+      await waitFor(() =>
         read(
           "document.querySelector('.companion')?.dataset.petState==='completed'",
         ),
@@ -509,6 +499,9 @@ desktopRun: try {
       );
       await click("停止", "document.querySelector('.pet-bubble')");
       await waitFor(() => Promise.resolve(cancelled));
+      await waitFor(() =>
+        read("!!document.querySelector('.pet-body img[data-state=listening]')"),
+      );
       await click("预览发送内容");
       await click("确认发送");
       await waitFor(() =>

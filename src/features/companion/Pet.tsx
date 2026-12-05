@@ -1,18 +1,24 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
-import { useEffect, useReducer, useRef, useState } from "react";
+import {
+  useEffect,
+  useImperativeHandle,
+  useReducer,
+  useRef,
+  useState,
+  type Ref,
+} from "react";
 import { errorMessage } from "../../services/ipc";
 import type { Anchor, SelectedText } from "../reading-tools/anchors";
 import type { ReadingContext } from "./useReadingContext";
 import { transition } from "./state";
+import { portraits } from "./artwork";
 import type { Action, AiEvent, Citation, Preview, Scope, Sentence } from "./ai";
 import type { Tier } from "./ModelSettings";
 
-type DemoEvent = { type: "delta"; text: string } | { type: "done" };
 type Running = {
   task?: string;
   session: string;
   cancelled: boolean;
-  remote?: boolean;
 };
 export type Feed = { text: SelectedText; anchor: Anchor | null; token: number };
 
@@ -24,6 +30,9 @@ export function Pet({
   setHidden,
   removeFeed,
   jump,
+  onExpanded,
+  suspended,
+  closeRef,
 }: {
   context?: ReadingContext;
   feed?: Feed;
@@ -32,9 +41,14 @@ export function Pet({
   setHidden: (hidden: boolean) => void;
   removeFeed: () => void;
   jump: (anchor: Anchor) => void;
+  onExpanded: (open: boolean) => void;
+  suspended: boolean;
+  closeRef: Ref<() => void>;
 }) {
   const [state, dispatch] = useReducer(transition, "idle");
-  const [demo, setDemo] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [stopping, setStopping] = useState(false);
+  const [prefs, setPrefs] = useState({ small: false, sleepSeconds: 60 });
   const [question, setQuestion] = useState("");
   const [answer, setAnswer] = useState("");
   const [error, setError] = useState("");
@@ -53,31 +67,39 @@ export function Pet({
   const previewRequest = useRef(0);
   const running = useRef<Running | null>(null);
   const input = useRef<HTMLTextAreaElement>(null);
-  const expanded = !hidden && state !== "idle" && state !== "sleeping";
-  const streaming = state === "thinking" || state === "streaming";
+  const expanded =
+    !hidden && !suspended && state !== "idle" && state !== "sleeping";
+  const streaming = sending || state === "thinking" || state === "streaming";
   function stop() {
     const job = running.current;
     if (!job) return;
     running.current = null;
     job.cancelled = true;
     if (job.task)
-      void invoke(job.remote ? "cancel_ai" : "stop_pet_demo", {
+      void invoke("cancel_ai", {
         sessionId: job.session,
-        [job.remote ? "requestId" : "taskId"]: job.task,
+        requestId: job.task,
       }).catch(() => {});
   }
   function close() {
     stop();
     previewRequest.current++;
     setPreparing(false);
+    setSending(false);
+    setStopping(false);
     setPreview(undefined);
     dispatch("close");
   }
+  useImperativeHandle(closeRef, () => close);
+  useEffect(() => onExpanded(expanded), [expanded, onExpanded]);
+  useEffect(() => {
+    if (suspended) close();
+  }, [suspended]);
   useEffect(() => {
     let active = true;
-    void invoke<boolean>("app_is_debug")
-      .then((allowed) => {
-        if (active) setDemo(allowed);
+    void invoke<typeof prefs>("get_pet_preferences")
+      .then((value) => {
+        if (active) setPrefs(value);
       })
       .catch(() => {});
     void Promise.all(
@@ -95,6 +117,10 @@ export function Pet({
   useEffect(() => {
     if (!feed) return;
     stop();
+    previewRequest.current++;
+    setPreparing(false);
+    setSending(false);
+    setStopping(false);
     setAttached(feed);
     setScope("selection");
     setPreview(undefined);
@@ -113,9 +139,10 @@ export function Pet({
     const awake = () => {
       dispatch("wake");
       clearTimeout(timer);
-      timer = setTimeout(() => dispatch("sleep"), 60000);
+      timer = setTimeout(() => dispatch("sleep"), prefs.sleepSeconds * 1000);
     };
     const key = (event: KeyboardEvent) => {
+      if (suspended) return;
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "j") {
         event.preventDefault();
         if (expanded) close();
@@ -141,46 +168,32 @@ export function Pet({
       window.removeEventListener("pointerdown", awake);
       window.removeEventListener("scroll", awake, true);
     };
-  }, [expanded, setHidden]);
+  }, [expanded, setHidden, prefs.sleepSeconds, suspended]);
 
-  async function demonstrate() {
-    if (!session || running.current) return;
-    const job: { task?: string; session: string; cancelled: boolean } = {
-      cancelled: false,
-      session,
-    };
-    running.current = job;
-    setAnswer("");
-    setError("");
-    dispatch("send");
-    const events = new Channel<DemoEvent>();
-    events.onmessage = (event) => {
-      if (running.current !== job) return;
-      if (event.type === "delta") {
-        dispatch("delta");
-        setAnswer((previous) => previous + event.text);
-      } else {
-        running.current = null;
-        dispatch("done");
-      }
-    };
-    try {
-      job.task = await invoke<string>("start_pet_demo", {
-        sessionId: session,
-        events,
+  async function preference(value: typeof prefs) {
+    setPrefs(value);
+    await invoke("set_pet_preferences", { preferences: value }).catch((e) =>
+      setError(errorMessage(e)),
+    );
+  }
+  function requestStop() {
+    const job = running.current;
+    if (!job || job.cancelled) return;
+    job.cancelled = true;
+    setStopping(true);
+    if (job.task)
+      void invoke("cancel_ai", {
+        sessionId: job.session,
+        requestId: job.task,
+      }).catch((e) => {
+        if (running.current === job) {
+          running.current = null;
+          setSending(false);
+          setStopping(false);
+          setError(errorMessage(e));
+          dispatch("error");
+        }
       });
-      if (job.cancelled)
-        void invoke("stop_pet_demo", {
-          sessionId: job.session,
-          taskId: job.task,
-        }).catch(() => {});
-    } catch (e) {
-      if (running.current === job) {
-        running.current = null;
-        setError(errorMessage(e));
-        dispatch("error");
-      }
-    }
   }
   async function prepare() {
     if (!session || preparing) return;
@@ -205,7 +218,10 @@ export function Pet({
       });
       if (request === previewRequest.current) setPreview(plan);
     } catch (error) {
-      if (request === previewRequest.current) setError(errorMessage(error));
+      if (request === previewRequest.current) {
+        setError(errorMessage(error));
+        dispatch("error");
+      }
     } finally {
       if (request === previewRequest.current) setPreparing(false);
     }
@@ -215,7 +231,6 @@ export function Pet({
     const job: Running = {
       cancelled: false,
       session,
-      remote: true,
     };
     running.current = job;
     setAnswer("");
@@ -226,11 +241,13 @@ export function Pet({
     setError("");
     setPreview(undefined);
     if (state !== "listening") dispatch("open");
-    dispatch("send");
+    setSending(true);
+    setStopping(false);
     const events = new Channel<AiEvent>();
     events.onmessage = (event) => {
       if (running.current !== job) return;
-      if (event.type === "delta") {
+      if (event.type === "started") dispatch("started");
+      if (event.type === "delta" && !job.cancelled) {
         dispatch("delta");
         setAnswer((text) => text + event.text);
       }
@@ -240,6 +257,12 @@ export function Pet({
         );
       if (event.type === "completed") {
         running.current = null;
+        setSending(false);
+        setStopping(false);
+        if (job.cancelled) {
+          dispatch("cancel");
+          return;
+        }
         setAnswer(event.answer);
         setCitations(event.citations);
         setAnalysis(event.analysis);
@@ -248,6 +271,8 @@ export function Pet({
       }
       if (event.type === "cancelled" || event.type === "error") {
         running.current = null;
+        setSending(false);
+        setStopping(false);
         if (event.type === "error") setError(event.error.message);
         dispatch(event.type === "error" ? "error" : "cancel");
       }
@@ -266,6 +291,8 @@ export function Pet({
     } catch (error) {
       if (running.current === job) {
         running.current = null;
+        setSending(false);
+        setStopping(false);
         setError(errorMessage(error));
         dispatch("error");
       }
@@ -275,7 +302,7 @@ export function Pet({
   const page = attached?.text.pageIndex ?? context?.pageIndex;
   return (
     <div
-      className="companion"
+      className={"companion" + (prefs.small ? " companion-small" : "")}
       data-pet-state={state}
       data-viewport-blocks={context?.visibleBlockIds.length ?? 0}
     >
@@ -285,7 +312,14 @@ export function Pet({
           aria-label="伴读宠物对话"
         >
           <header className="actions">
-            <strong>伴读宠物</strong>
+            <img
+              className="pet-avatar"
+              src={portraits[state]}
+              alt=""
+              width={43}
+              height={43}
+            />
+            <strong>金毛伴读</strong>
             <button onClick={() => setHidden(true)}>隐藏</button>
             <button aria-label="收起伴读宠物" onClick={close}>
               ×
@@ -303,6 +337,7 @@ export function Pet({
             <div className="pet-attachment">
               <blockquote>{attached.text.quote}</blockquote>
               <button
+                disabled={preparing || streaming}
                 onClick={() => {
                   setAttached(undefined);
                   setScope("viewport");
@@ -320,7 +355,7 @@ export function Pet({
               ref={input}
               value={question}
               maxLength={2000}
-              disabled={streaming}
+              disabled={preparing || streaming}
               onChange={(event) => {
                 setQuestion(event.target.value);
                 setPreview(undefined);
@@ -330,7 +365,7 @@ export function Pet({
             />
           </label>
           {configured && (
-            <fieldset className="ai-choices" disabled={streaming}>
+            <fieldset className="ai-choices" disabled={preparing || streaming}>
               <label>
                 任务
                 <select
@@ -438,17 +473,14 @@ export function Pet({
           {error && <p role="alert">{error}</p>}
           <footer className="actions">
             {streaming ? (
-              <button
-                onClick={() => {
-                  stop();
-                  dispatch("cancel");
-                }}
-              >
-                停止
+              <button onClick={requestStop} disabled={stopping}>
+                {stopping ? "正在停止…" : "停止"}
               </button>
-            ) : configured ? (
+            ) : (
+              configured &&
               !preview && (
                 <button
+                  className="primary"
                   disabled={
                     preparing ||
                     !session ||
@@ -459,26 +491,35 @@ export function Pet({
                   {preparing ? "正在准备…" : "预览发送内容"}
                 </button>
               )
-            ) : (
-              demo && (
-                <button
-                  disabled={!session}
-                  onClick={
-                    state === "listening"
-                      ? () => void demonstrate()
-                      : () => {
-                          dispatch("open");
-                          setAnswer("");
-                          setError("");
-                        }
-                  }
-                >
-                  {state === "listening" ? "演示回复" : "继续提问"}
-                </button>
-              )
             )}
             {!configured && <small>请在书架设置中配置 AI 模型</small>}
           </footer>
+          <details className="pet-preferences">
+            <summary>伴读外观</summary>
+            <label>
+              <input
+                type="checkbox"
+                checked={prefs.small}
+                onChange={(e) =>
+                  void preference({ ...prefs, small: e.target.checked })
+                }
+              />{" "}
+              缩小金毛
+            </label>
+            <label>
+              休眠等待
+              <select
+                value={prefs.sleepSeconds}
+                onChange={(e) =>
+                  void preference({ ...prefs, sleepSeconds: +e.target.value })
+                }
+              >
+                <option value={60}>1 分钟</option>
+                <option value={120}>2 分钟</option>
+                <option value={300}>5 分钟</option>
+              </select>
+            </label>
+          </details>
         </section>
       )}
       <button
@@ -486,46 +527,17 @@ export function Pet({
         type="button"
         aria-expanded={expanded}
         aria-label="伴读宠物"
+        disabled={suspended}
         onClick={() => (expanded ? close() : dispatch("open"))}
       >
-        <svg aria-hidden="true" viewBox="0 0 54 54">
-          <path
-            d="M10 25Q6 10 13 9Q18 9 21 18Q27 15 33 18Q37 9 42 9Q49 11 44 26Q48 32 44 39Q39 47 27 47Q15 47 10 39Q6 32 10 25Z"
-            fill="var(--pet-fill)"
-            stroke="currentColor"
-            strokeWidth="1.7"
-          />
-          <g className="pet-eyes" fill="currentColor">
-            {state === "sleeping" ? (
-              <path
-                d="M15 32q4 4 8 0m8 0q4 4 8 0"
-                stroke="currentColor"
-                strokeWidth="1.4"
-                fill="none"
-              />
-            ) : (
-              <>
-                <ellipse cx="19" cy="32" rx="1.9" ry="2.4" />
-                <ellipse cx="35" cy="32" rx="1.9" ry="2.4" />
-              </>
-            )}
-          </g>
-          <path
-            d={state === "error" ? "M24 39q3-3 6 0" : "M24 37q3 4 6 0"}
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.4"
-            strokeLinecap="round"
-          />
-          {state === "thinking" && (
-            <path
-              d="M23 7h8m-4-4v8"
-              stroke="currentColor"
-              strokeWidth="1.4"
-              strokeLinecap="round"
-            />
-          )}
-        </svg>
+        <img
+          src={portraits[state]}
+          data-state={state}
+          alt=""
+          width={78}
+          height={78}
+          draggable={false}
+        />
       </button>
     </div>
   );

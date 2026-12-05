@@ -11,7 +11,7 @@ export type PetAction =
   | "close"
   | "sleep"
   | "wake"
-  | "send"
+  | "started"
   | "delta"
   | "done"
   | "cancel"
@@ -26,15 +26,18 @@ export function transition(state: PetState, action: PetAction): PetState {
     case "sleeping":
       return action === "wake" ? "idle" : state;
     case "listening":
-      return action === "send" ? "thinking" : state;
+      if (action === "started") return "thinking";
+      if (action === "error") return "error";
+      return state;
     case "thinking":
       if (action === "delta") return "streaming";
       if (action === "done") return "completed";
       if (action === "error") return "error";
-      if (action === "cancel") return "idle";
+      if (action === "cancel") return "listening";
       return state;
     case "streaming":
-      if (action === "done" || action === "cancel") return "completed";
+      if (action === "done") return "completed";
+      if (action === "cancel") return "listening";
       if (action === "error") return "error";
       return state;
     default:

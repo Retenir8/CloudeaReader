@@ -71,6 +71,8 @@ export function Preview({
   const feedNumber = useRef(0);
   const [indexRequested, setIndexRequested] = useState(false);
   const [editor, setEditor] = useState<Editor>();
+  const [chatOpen, setChatOpen] = useState(false);
+  const closeChat = useRef<(() => void) | null>(null);
   const [markCard, setMarkCard] = useState<{
     records: Annotation[];
     box: DOMRect;
@@ -389,9 +391,7 @@ export function Preview({
   return (
     <main
       ref={root}
-      className={
-        "reading editorial theme-" + theme + (petHidden ? "" : " pet-visible")
-      }
+      className={"reading editorial theme-" + theme}
       onPointerMove={wake}
       onFocus={wake}
       onPointerUp={(event) => {
@@ -607,7 +607,7 @@ export function Preview({
             setMarkCard({ records, box });
           }
         }}
-        compact={false}
+        compact={chatOpen}
         quiet={quietMarks}
       />
       {markCard && (
@@ -679,6 +679,9 @@ export function Preview({
       )}
       <Pet
         context={pet.context}
+        onExpanded={setChatOpen}
+        suspended={!!editor}
+        closeRef={closeChat}
         jump={jumpToAnchor}
         session={pet.session}
         feed={feed}

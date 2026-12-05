@@ -154,10 +154,8 @@ fn main() {
             begin_reader_session,
             end_reader_session,
             sync_reader_context,
-            #[cfg(debug_assertions)]
-            start_pet_demo,
-            #[cfg(debug_assertions)]
-            stop_pet_demo,
+            get_pet_preferences,
+            set_pet_preferences,
             ai_profile,
             save_ai_profile,
             remove_ai_profile,
