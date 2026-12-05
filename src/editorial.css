@@ -534,6 +534,173 @@
 
 .editorial.reading {
   background: var(--reader-canvas);
+  --pdf-gutter: max(12px, calc((100vw - 760px) / 2));
+}
+.editorial .pdf-host {
+  inset: 64px var(--pdf-gutter) 0;
+}
+.editorial .pdf-host.behind-reflow {
+  visibility: hidden;
+}
+.editorial.manual-zoom .pdf-host {
+  inset-inline: 0;
+}
+.editorial .pdfViewer .page {
+  background: var(--paper);
+}
+.editorial.theme-green .pdfViewer canvas {
+  filter: sepia(0.24);
+}
+.editorial .reading-toolbar {
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 64px;
+  transform: none;
+  align-items: center;
+  padding: 8px 20px;
+  background: var(--surface);
+  color: var(--ink);
+  border: 0;
+  border-radius: 0;
+  border-bottom: 1px solid var(--border);
+  z-index: 8;
+}
+.reading-toolbar .reader-title {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: calc(100vw - 460px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+  color: var(--ink);
+  font: 600 16px/1.4 var(--reading);
+}
+.reading-toolbar > button:last-of-type {
+  margin-left: auto;
+}
+.reading-toolbar progress {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  height: 2px;
+  border: 0;
+  color: var(--reader-progress);
+  background: transparent;
+}
+.reading-toolbar progress::-webkit-progress-bar {
+  background: transparent;
+}
+.reading-toolbar progress::-webkit-progress-value {
+  background: var(--reader-progress);
+}
+.editorial .reader-menu {
+  right: 16px;
+  left: auto;
+  transform: none;
+  border-color: var(--border);
+  color: var(--ink);
+  background: var(--surface);
+  max-height: calc(100vh - 100px);
+  overflow: auto;
+  z-index: 9;
+}
+.reader-references {
+  display: flex;
+  gap: 5px;
+  padding-left: 0;
+  flex-wrap: wrap;
+  list-style: none;
+}
+.reader-position {
+  position: fixed;
+  z-index: 3;
+  font: 12px/1.2 var(--ui);
+  left: 50%;
+  bottom: 10px;
+  transform: translateX(-50%);
+  border-radius: 20px;
+  padding: 5px 9px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  pointer-events: none;
+}
+.editorial .reflow {
+  inset: 64px 0 0;
+  padding: 10px 20px 70px;
+  background: var(--reader-canvas);
+  color: var(--ink);
+  scrollbar-gutter: stable both-edges;
+}
+.editorial.theme-dark :is(.pdf-host, .reflow) {
+  scrollbar-color: var(--muted) var(--reader-canvas);
+}
+.editorial .reflow article,
+.editorial .reflow-nav {
+  margin-inline: auto;
+  max-width: 620px;
+}
+.editorial .reflow article {
+  padding: 6px 0 36px;
+}
+.editorial .reflow article p {
+  font-family: var(--reading);
+}
+.editorial .reflow article p span {
+  font: inherit;
+}
+.editorial .reflow-nav {
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border);
+}
+.flow-page [data-block] {
+  position: relative;
+}
+.flow-page [data-flow-empty] {
+  min-height: 88px;
+}
+.editorial .reference-card,
+.editorial .reference-peek,
+.editorial .reference-return {
+  position: fixed;
+  z-index: 21;
+}
+.editorial .reference-card {
+  left: 14px;
+  bottom: 14px;
+  width: min(248px, calc(100vw - 28px));
+  max-height: min(45vh, 388px);
+}
+.editorial .reference-card[data-docked="true"] {
+  width: 224px;
+  bottom: auto;
+}
+.reference-peek,
+.reference-return {
+  left: 14px;
+  bottom: 14px;
+}
+.reference-peek:has(+ .reference-return),
+.reference-return:has(~ .reference-card, ~ .reference-peek) {
+  bottom: auto;
+  top: 72px;
+}
+@media (min-width: 1180px) {
+  .editorial.reading {
+    --pdf-gutter: max(290px, calc((100vw - 760px) / 2));
+  }
+}
+@media (min-width: 1440px) {
+  .editorial.reading {
+    --pdf-gutter: max(310px, calc((100vw - 760px) / 2));
+  }
+}
+@media (min-width: 1180px) and (max-width: 1239px) {
+  .editorial.reading .companion {
+    right: 16px;
+  }
 }
 .editorial.theme-green {
   --canvas: #efe9dc;

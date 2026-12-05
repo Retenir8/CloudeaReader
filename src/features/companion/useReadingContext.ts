@@ -68,10 +68,18 @@ export function useReadingContext({
       const visibleRegions: PageRegion[] = [];
       const visibleBlockIds: string[] = [];
       if (reflow) {
-        visibleRegions.push({
-          pageIndex: page - 1,
-          rect: { x: 0, y: 0, w: 1, h: 1 },
-        });
+        for (const region of container.querySelectorAll<HTMLElement>(
+          "[data-flow-page]",
+        )) {
+          const box = region.getBoundingClientRect();
+          if (box.bottom > bounds.top && box.top < bounds.bottom) {
+            visibleRegions.push({
+              pageIndex: Number(region.dataset.flowPage) - 1,
+              rect: { x: 0, y: 0, w: 1, h: 1 },
+            });
+            if (visibleRegions.length >= 12) break;
+          }
+        }
         for (const block of container.querySelectorAll<HTMLElement>(
           "[data-block]",
         )) {

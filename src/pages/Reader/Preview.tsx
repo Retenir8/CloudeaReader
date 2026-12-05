@@ -7,7 +7,11 @@ import { loadPaper } from "./load";
 import { errorMessage } from "../../services/ipc";
 import type { Paper } from "../../features/library/api";
 import "pdfjs-dist/web/pdf_viewer.css";
-import { Reflow, type Block } from "../../features/reflow-reader/Reflow";
+import {
+  Reflow,
+  type Block,
+  type FlowPosition,
+} from "../../features/reflow-reader/Reflow";
 import {
   captureSelection,
   type Anchor,
@@ -39,6 +43,8 @@ import {
   type Annotation,
 } from "../../features/reading-tools/annotations";
 import { fromPdfRect, toPdfRect } from "../../features/reading-tools/geometry";
+import { useReaderViewport } from "./useReaderViewport";
+import type { Mention } from "../../features/reading-tools/references";
 type Theme = "paper" | "green" | "dark";
 type Position = {
   pageIndex: number;
@@ -47,6 +53,7 @@ type Position = {
   zoom: string;
   theme: Theme;
 };
+type ReturnPosition = { pdf: Position; flow?: FlowPosition };
 export function Preview({
   paper,
   back,
@@ -79,8 +86,13 @@ export function Preview({
   }>();
   const [quietMarks, setQuietMarks] = useState(false);
   const reference = useReferencePreview();
+  const [returnPosition, setReturnPosition] = useState<ReturnPosition>();
+  const [resumeFlow, setResumeFlow] = useState<FlowPosition>();
+  const [flowEntry, setFlowEntry] = useState(0);
   const exitReflow = useRef<(() => void) | null>(null);
   function toggleReflow() {
+    reference.close();
+    setResumeFlow(undefined);
     if (exitReflow.current) exitReflow.current();
     else setReflow(true);
   }
@@ -111,6 +123,49 @@ export function Preview({
     reference.close();
     if (anchor.regions[0])
       goTo(anchor.pageIndex, anchor.regions[0], anchor.regions);
+  }
+  function jumpToReference(anchor: Anchor, region: Rect | null) {
+    if (latest.current) {
+      const block = reflow
+        ? Array.from(
+            root.current?.querySelectorAll<HTMLElement>(
+              ".reflow [data-block]",
+            ) ?? [],
+          ).find((element) => element.getBoundingClientRect().bottom >= 116)
+        : undefined;
+      setReturnPosition({
+        pdf: { ...latest.current },
+        flow: block?.dataset.block
+          ? {
+              page: Number(block.dataset.page) + 1,
+              block: block.dataset.block,
+              offset: block.getBoundingClientRect().top,
+            }
+          : undefined,
+      });
+    }
+    reference.close();
+    const target = region ?? anchor.regions[0];
+    if (target)
+      goTo(anchor.pageIndex, target, region ? [region] : anchor.regions);
+  }
+  function returnToReading() {
+    if (!returnPosition || !viewer.current) return;
+    const { pdf: saved, flow } = returnPosition;
+    viewer.current.scrollPageIntoView({
+      pageNumber: saved.pageIndex + 1,
+      destArray: [null, { name: "XYZ" }, saved.left, saved.top, null],
+    });
+    setPage(flow?.page ?? saved.pageIndex + 1);
+    setHighlight(undefined);
+    setReturnPosition(undefined);
+    setResumeFlow(flow);
+    setReflow(!!flow);
+  }
+  function jumpPage(n: number) {
+    if (viewer.current) viewer.current.currentPageNumber = n;
+    setResumeFlow(undefined);
+    setFlowEntry((entry) => entry + 1);
   }
   function readSelection() {
     if (root.current && !editor) {
@@ -148,6 +203,40 @@ export function Preview({
     [error, setError] = useState(""),
     [bar, setBar] = useState(true),
     [menu, setMenu] = useState(false);
+  const [manualZoom, setManualZoom] = useState(false);
+  const [showReferences, setShowReferences] = useState(false);
+  const readerSettings = useRef<HTMLButtonElement>(null);
+  const gutter = useReaderViewport(root, page, reflow);
+  function openReference(
+    mention: Mention,
+    box: DOMRect,
+    pin: boolean,
+    source?: HTMLElement,
+  ) {
+    if (editor || framing) return;
+    if (!gutter.docked && chatOpen) {
+      if (!pin) return;
+      closeChat.current?.();
+    }
+    reference.open(mention, box, pin, source);
+  }
+  useEffect(() => {
+    if (chatOpen && !gutter.docked) reference.close();
+  }, [chatOpen, gutter.docked]);
+  useEffect(() => {
+    if (editor) reference.close();
+  }, [editor]);
+  useEffect(() => {
+    if (!reference.shown) return;
+    const dismiss = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      reference.close(true);
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    };
+    document.addEventListener("keydown", dismiss, true);
+    return () => document.removeEventListener("keydown", dismiss, true);
+  }, [reference.shown]);
   const index = useDocumentIndex(paper.id, indexRequested || reflow);
   const marks = useAnnotations(paper.id, index.ready);
   function clearSelection() {
@@ -208,17 +297,24 @@ export function Preview({
   function wake() {
     setBar(true);
     clearTimeout(hide.current);
-    hide.current = setTimeout(() => setBar(false), 1800);
+    hide.current = setTimeout(() => setBar(false), 1500);
   }
+  useEffect(() => {
+    wake();
+  }, []);
   const changeTheme = (t: Theme) => {
     setTheme(t);
     themeRef.current = t;
     if (latest.current) latest.current.theme = t;
   };
   const fit = () => {
-    if (viewer.current) viewer.current.currentScaleValue = "page-width";
+    setManualZoom(false);
+    requestAnimationFrame(() => {
+      if (viewer.current) viewer.current.currentScaleValue = "page-width";
+    });
   };
   const zoom = (factor: number) => {
+    setManualZoom(true);
     if (viewer.current)
       viewer.current.currentScale = Math.max(
         0.25,
@@ -280,6 +376,7 @@ export function Preview({
       setPdf(doc);
       setPages(doc.numPages);
       bus.on("pagesinit", () => {
+        setManualZoom(!!previous && !isNaN(Number(previous.zoom)));
         v.currentScaleValue = previous?.zoom ?? "page-width";
         if (previous) {
           changeTheme(previous.theme);
@@ -391,9 +488,15 @@ export function Preview({
   return (
     <main
       ref={root}
-      className={"reading editorial theme-" + theme}
-      onPointerMove={wake}
-      onFocus={wake}
+      className={
+        "reading editorial theme-" + theme + (manualZoom ? " manual-zoom" : "")
+      }
+      onPointerMove={(event) => {
+        if (event.clientY < 70) wake();
+      }}
+      onFocus={(e) => {
+        if (e.target.closest(".reading-toolbar")) wake();
+      }}
       onPointerUp={(event) => {
         if (!(
           event.target instanceof Element &&
@@ -417,7 +520,8 @@ export function Preview({
       }}
     >
       <div
-        className="pdf-host"
+        className={"pdf-host" + (reflow ? " behind-reflow" : "")}
+        aria-hidden={reflow}
         ref={host}
         onPointerMove={(e) => {
           if (!mentions.length || e.buttons) return;
@@ -427,7 +531,7 @@ export function Preview({
             e.clientY,
             mentions,
           );
-          if (hit) reference.open(hit.mention, hit.box, false);
+          if (hit) openReference(hit.mention, hit.box, false);
           else reference.leave();
         }}
         onPointerLeave={reference.leave}
@@ -439,22 +543,29 @@ export function Preview({
             e.clientY,
             mentions,
           );
-          if (hit) reference.open(hit.mention, hit.box, true);
+          if (hit)
+            openReference(
+              hit.mention,
+              hit.box,
+              true,
+              readerSettings.current ?? undefined,
+            );
         }}
       >
         <div className="pdfViewer" />
       </div>
       {reflow && (
         <Reflow
+          key={flowEntry}
           exitRef={exitReflow}
           ready={index.ready}
           indexMessage={index.message}
-          mentions={mentions}
-          onReference={reference.open}
+          onReference={openReference}
           leaveReference={reference.leave}
           id={paper.id}
           page={page}
           pages={pages}
+          resume={resumeFlow}
           initialY={(() => {
             const el = host.current?.querySelector<HTMLElement>(
               `[data-page-number="${page}"]`,
@@ -467,7 +578,8 @@ export function Preview({
               : 0;
           })()}
           original={original}
-          jump={(n) => {
+          jump={jumpPage}
+          onPage={(n) => {
             if (viewer.current) viewer.current.currentPageNumber = n;
           }}
         />
@@ -483,16 +595,43 @@ export function Preview({
         >
           {reflow ? "原版" : "重排"}
         </button>
-        <span>{pages ? page + " / " + pages : "正在打开…"}</span>
-        <button onClick={() => setMenu(!menu)}>阅读设置</button>
+        <span className="reader-title" title={paper.title}>
+          {paper.title}
+        </span>
+        <button
+          ref={readerSettings}
+          aria-expanded={menu}
+          onClick={() => {
+            setMenu(!menu);
+            setShowReferences(false);
+          }}
+        >
+          阅读设置
+        </button>
+        <progress
+          aria-label="阅读进度"
+          max={pages || 1}
+          value={pages ? page : 0}
+        />
       </header>
+      <output
+        className="reader-position"
+        aria-label={reflow ? "重排页码" : "原版页码"}
+      >
+        {pages ? page + " / " + pages : "正在打开…"}
+      </output>
+      {returnPosition && (
+        <button className="reference-return" onClick={returnToReading}>
+          返回阅读位置
+        </button>
+      )}
       {menu && (
         <section className="reader-menu">
           <h2>{paper.title}</h2>
           <ReadingDetail
             id={paper.id}
             jump={(n) => {
-              if (viewer.current) viewer.current.currentPageNumber = n;
+              jumpPage(n);
               setMenu(false);
             }}
           />
@@ -516,6 +655,14 @@ export function Preview({
               隐藏页边批注
             </button>
             <button onClick={full}>全屏</button>
+            {!reflow && mentions.length > 0 && (
+              <button
+                onClick={() => setShowReferences(!showReferences)}
+                aria-expanded={showReferences}
+              >
+                本页引用
+              </button>
+            )}
             {!reflow && (
               <button
                 onClick={() => {
@@ -542,7 +689,7 @@ export function Preview({
                     +e.target.value >= 1 &&
                     +e.target.value <= pages
                   )
-                    viewer.current.currentPageNumber = +e.target.value;
+                    jumpPage(+e.target.value);
                 }}
               />
             </label>
@@ -561,6 +708,31 @@ export function Preview({
               <button onClick={() => setPetHidden(false)}>显示伴读宠物</button>
             )}
           </div>
+          {menu && !reflow && showReferences && (
+            <ul className="reader-references">
+              {Array.from(
+                new Map(
+                  mentions.map((mention) => [mention.key, mention]),
+                ).values(),
+              ).map((mention) => (
+                <li key={mention.key}>
+                  <button
+                    onClick={(event) => {
+                      openReference(
+                        mention,
+                        event.currentTarget.getBoundingClientRect(),
+                        true,
+                        readerSettings.current ?? undefined,
+                      );
+                      setMenu(false);
+                    }}
+                  >
+                    {mention.label}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
         </section>
       )}
       {framing && (
@@ -665,11 +837,14 @@ export function Preview({
           trigger={reference.shown}
           fixed={reference.fixed}
           pdf={pdf}
-          close={reference.close}
-          jump={jumpToAnchor}
+          close={() => reference.close(true)}
+          jump={jumpToReference}
           hold={reference.hold}
           leave={reference.leave}
           pin={reference.pin}
+          cache={reference.cache}
+          docked={gutter.docked}
+          gutter={gutter.left}
         />
       )}
       {toolError && (

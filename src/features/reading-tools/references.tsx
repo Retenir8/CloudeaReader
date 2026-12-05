@@ -12,11 +12,17 @@ export type Mention = {
   label: string;
 };
 type Target = { anchor: Anchor; region: Rect | null; caption: string };
-type Trigger = { key: string; label: string; box: DOMRect };
+type Trigger = {
+  key: string;
+  label: string;
+  box: DOMRect;
+  source?: HTMLElement;
+};
 export type ReferenceTrigger = (
   mention: Mention,
   box: DOMRect,
   pin: boolean,
+  source?: HTMLElement,
 ) => void;
 
 export function useMentions(id: string, page: number, ready: boolean) {
@@ -43,14 +49,21 @@ export function useReferencePreview() {
   const [fixed, setFixed] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const hovered = useRef<string | undefined>(undefined);
+  const restored = useRef(false);
+  const cache = useRef(new Map<string, Target | null>()).current;
   useEffect(() => () => clearTimeout(timer.current), []);
-  function open(mention: Mention, box: DOMRect, pin: boolean) {
-    if (fixed && !pin) return;
+  function open(
+    mention: Mention,
+    box: DOMRect,
+    pin: boolean,
+    source?: HTMLElement,
+  ) {
+    if (restored.current || (fixed && !pin)) return;
     const identity = [mention.key, box.left, box.top].join(":");
     if (!pin && hovered.current === identity) return;
     hovered.current = identity;
     clearTimeout(timer.current);
-    const trigger = { key: mention.key, label: mention.label, box };
+    const trigger = { key: mention.key, label: mention.label, box, source };
     if (pin) {
       setFixed(true);
       setShown(trigger);
@@ -59,16 +72,21 @@ export function useReferencePreview() {
     timer.current = setTimeout(() => setShown(trigger), 200);
   }
   function leave() {
-    if (fixed || !hovered.current) return;
+    if (fixed || (!hovered.current && !shown)) return;
     clearTimeout(timer.current);
     hovered.current = undefined;
-    timer.current = setTimeout(() => setShown(undefined), 180);
+    timer.current = setTimeout(() => setShown(undefined), 650);
   }
-  function close() {
+  function close(restoreFocus = false) {
     clearTimeout(timer.current);
     hovered.current = undefined;
     setFixed(false);
     setShown(undefined);
+    if (restoreFocus) {
+      restored.current = true;
+      shown?.source?.focus({ preventScroll: true });
+      restored.current = false;
+    }
   }
   return {
     shown,
@@ -76,8 +94,12 @@ export function useReferencePreview() {
     open,
     leave,
     close,
+    cache,
     hold: () => clearTimeout(timer.current),
-    pin: () => setFixed(true),
+    pin: () => {
+      clearTimeout(timer.current);
+      setFixed(!fixed);
+    },
   };
 }
 
@@ -180,24 +202,38 @@ export function ReferencePreview({
   hold,
   leave,
   pin,
+  docked,
+  gutter,
+  cache,
 }: {
   id: string;
   trigger: Trigger;
   fixed: boolean;
   pdf: PDFDocumentProxy | null;
   close: () => void;
-  jump: (anchor: Anchor) => void;
+  jump: (anchor: Anchor, region: Rect | null) => void;
   hold: () => void;
   leave: () => void;
   pin: () => void;
+  docked: boolean;
+  gutter: number;
+  cache: Map<string, Target | null>;
 }) {
-  const [target, setTarget] = useState<Target | null>();
+  const [target, setTarget] = useState(() => cache.get(trigger.key));
   const [error, setError] = useState("");
+  const panel = useRef<HTMLElement>(null);
   useEffect(() => {
+    if ((!fixed && !docked) || cache.has(trigger.key)) return;
     let active = true;
     void invoke<Target | null>("get_reference_target", { id, key: trigger.key })
       .then((value) => {
-        if (active) setTarget(value);
+        if (!active) return;
+        if (cache.size >= 16) {
+          const oldest = cache.keys().next();
+          if (!oldest.done) cache.delete(oldest.value);
+        }
+        cache.set(trigger.key, value);
+        setTarget(value);
       })
       .catch((e) => {
         if (active) setError(errorMessage(e));
@@ -205,30 +241,53 @@ export function ReferencePreview({
     return () => {
       active = false;
     };
-  }, [id, trigger.key]);
-  const width = Math.min(350, window.innerWidth - 24);
-  const left = Math.max(
-    12,
-    Math.min(trigger.box.left, window.innerWidth - width - 12),
-  );
-  const above = trigger.box.top > window.innerHeight / 2;
+  }, [id, trigger.key, fixed, docked, cache]);
+  useEffect(() => {
+    if (fixed) panel.current?.focus({ preventScroll: true });
+  }, [fixed, trigger]);
+  if (!fixed && !docked)
+    return (
+      <button
+        className="reference-peek"
+        onClick={pin}
+        onPointerEnter={hold}
+        onPointerLeave={leave}
+        onFocus={hold}
+        onBlur={leave}
+      >
+        查看 {trigger.label}
+      </button>
+    );
   return (
     <aside
       className="reading-popover reference-card"
       aria-label="引用预览"
-      style={{
-        left,
-        width,
-        ...(above
-          ? { bottom: window.innerHeight - trigger.box.top + 8 }
-          : { top: trigger.box.bottom + 8 }),
-      }}
+      ref={panel}
+      tabIndex={-1}
+      data-docked={docked}
+      style={
+        docked
+          ? {
+              left: gutter - 248,
+              top: Math.max(
+                74,
+                Math.min(trigger.box.top, window.innerHeight * 0.51),
+              ),
+            }
+          : undefined
+      }
       onPointerEnter={hold}
       onPointerLeave={leave}
+      onFocus={hold}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget)) leave();
+      }}
     >
       <header className="actions">
         <strong>{trigger.label}</strong>
-        {!fixed && <button onClick={pin}>固定</button>}
+        <button aria-pressed={fixed} onClick={pin}>
+          {fixed ? "取消固定" : "固定"}
+        </button>
         <button onClick={close} aria-label="关闭引用预览">
           ×
         </button>
@@ -247,7 +306,7 @@ export function ReferencePreview({
               <p>无法可靠定位完整区域，可跳到图表注释</p>
             )
           )}
-          <button onClick={() => jump(target.anchor)}>
+          <button onClick={() => jump(target.anchor, target.region)}>
             查看原文 · 第 {target.anchor.pageIndex + 1} 页
           </button>
         </>

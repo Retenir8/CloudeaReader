@@ -16,17 +16,26 @@ export interface Block {
   kind: string;
   confidence: number;
 }
+export type FlowPosition = { page: number; block: string; offset: number };
+type FlowPage = {
+  page: number;
+  blocks: Block[];
+  mentions: Mention[];
+  status: string;
+};
+
 export function Reflow({
   id,
   page,
   pages,
   jump,
+  onPage,
   original,
   initialY,
+  resume,
   exitRef,
   ready,
   indexMessage,
-  mentions,
   onReference,
   leaveReference,
 }: {
@@ -34,65 +43,116 @@ export function Reflow({
   page: number;
   pages: number;
   jump: (n: number) => void;
+  onPage: (n: number) => void;
   original: (b?: Block) => void;
   initialY: number;
+  resume?: FlowPosition;
   exitRef: Ref<() => void>;
   ready: boolean;
   indexMessage: string;
-  mentions: Mention[];
   onReference: ReferenceTrigger;
   leaveReference: () => void;
 }) {
   const section = useRef<HTMLElement>(null),
-    entry = useRef({ page, y: initialY });
-  const [blocks, setBlocks] = useState<Block[]>([]),
-    [status, setStatus] = useState(""),
-    [font, setFont] = useState(20);
-  const [lineHeight, setLineHeight] = useState(1.7);
+    sentinel = useRef<HTMLDivElement>(null),
+    entry = useRef({ page: resume?.page ?? page, y: initialY, resume }),
+    positioned = useRef(false);
+  const [loaded, setLoaded] = useState<FlowPage[]>([]);
+  const [loading, setLoading] = useState(entry.current.page);
+  const [font, setFont] = useState(19);
+  const [lineHeight, setLineHeight] = useState(1.65);
   useEffect(() => {
     if (!ready) return;
     let live = true;
-    setBlocks([]);
-    invoke<Block[]>("get_document_blocks", { id, page: page - 1 })
-      .then((b) => {
-        if (live) {
-          const uncertain = b.some((block) => block.confidence < 0.55);
-          setBlocks(uncertain ? [] : b);
-          setStatus(
-            uncertain
-              ? "本页文字映射或版面不可靠，请查看原版"
-              : b.length
-                ? ""
-                : "本页缺少可重排文本，请查看原版",
-          );
-        }
+    const params = { id, page: loading - 1 };
+    void Promise.all([
+      invoke<Block[]>("get_document_blocks", params),
+      invoke<Mention[]>("get_reference_mentions", params).catch(() => []),
+    ])
+      .then(([blocks, mentions]) => {
+        if (!live) return;
+        const uncertain = blocks.some((block) => block.confidence < 0.55);
+        const status = uncertain
+          ? "本页文字映射或版面不可靠，请查看原版"
+          : blocks.length
+            ? ""
+            : "本页缺少可重排文本，请查看原版";
+        setLoaded((previous) => [
+          ...previous,
+          {
+            page: loading,
+            blocks: uncertain ? [] : blocks,
+            mentions,
+            status,
+          },
+        ]);
       })
       .catch((e) => {
-        if (live) setStatus(errorMessage(e));
+        if (live)
+          setLoaded((previous) => [
+            ...previous,
+            {
+              page: loading,
+              blocks: [],
+              mentions: [],
+              status: errorMessage(e),
+            },
+          ]);
       });
     return () => {
       live = false;
     };
-  }, [id, page, ready]);
+  }, [id, loading, ready]);
   useEffect(() => {
-    if (!blocks.length) return;
-    const y = entry.current.page === page ? entry.current.y : 0;
-    const target = blocks.find((b) => b.rect.y + b.rect.h >= y);
-    const el = section.current?.querySelector<HTMLElement>(
-      `[data-block="${target?.id}"]`,
+    const first = loaded[0];
+    const scroller = section.current;
+    if (positioned.current || !first || !scroller) return;
+    positioned.current = true;
+    const { y, resume } = entry.current;
+    if (!resume && y < 0.04) return;
+    const target =
+      resume?.block ?? first.blocks.find((b) => b.rect.y + b.rect.h >= y)?.id;
+    if (!target) return;
+    const el = scroller.querySelector(`[data-block="${CSS.escape(target)}"]`);
+    if (el)
+      scroller.scrollTop +=
+        el.getBoundingClientRect().top - (resume?.offset ?? 116);
+  }, [loaded]);
+  useEffect(() => {
+    const end = sentinel.current;
+    if (!end || loaded.at(-1)?.page !== loading || loading >= pages) return;
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) setLoading(loading + 1);
+      },
+      { root: section.current, rootMargin: "0px 0px 320px" },
     );
-    if (el && section.current)
-      section.current.scrollTop = Math.max(0, el.offsetTop - 110);
-  }, [blocks, page]);
+    observer.observe(end);
+    return () => observer.disconnect();
+  }, [loaded, loading, pages]);
+  function reportPage() {
+    const current = [
+      ...(section.current?.querySelectorAll<HTMLElement>("[data-flow-page]") ??
+        []),
+    ].find((item) => item.getBoundingClientRect().bottom > 116);
+    if (current && +current.dataset.flowPage! !== page)
+      onPage(+current.dataset.flowPage!);
+  }
   function returnAtSelection() {
     const visible = Array.from(
-      section.current?.querySelectorAll<HTMLElement>("[data-block]") ?? [],
+      section.current?.querySelectorAll<HTMLElement>(
+        "[data-block], [data-flow-empty]",
+      ) ?? [],
     ).find((e) => e.getBoundingClientRect().bottom >= 110);
-    original(blocks.find((b) => b.id === visible?.dataset.block));
+    original(
+      loaded
+        .flatMap((entry) => entry.blocks)
+        .find((b) => b.id === visible?.dataset.block),
+    );
   }
   useImperativeHandle(exitRef, () => returnAtSelection);
   return (
-    <section className="reflow" ref={section}>
+    <section className="reflow" ref={section} onScroll={reportPage}>
       <div className="reflow-nav">
         <button onClick={() => jump(page - 1)} disabled={page <= 1}>
           上一页
@@ -106,7 +166,7 @@ export function Reflow({
         <label>
           字号{" "}
           <select value={font} onChange={(e) => setFont(+e.target.value)}>
-            {[16, 18, 20, 24, 28].map((n) => (
+            {[15, 17, 19, 22, 24, 26].map((n) => (
               <option key={n}>{n}</option>
             ))}
           </select>
@@ -117,41 +177,55 @@ export function Reflow({
             value={lineHeight}
             onChange={(e) => setLineHeight(+e.target.value)}
           >
-            {[1.4, 1.7, 2, 2.3].map((n) => (
+            {[1.45, 1.65, 1.85, 2].map((n) => (
               <option key={n}>{n}</option>
             ))}
           </select>
         </label>
         <button onClick={returnAtSelection}>查看原版</button>
       </div>
-      {(indexMessage || status) && (
-        <p role="status">{indexMessage || status}</p>
-      )}
       <article style={{ fontSize: font, lineHeight }}>
-        {blocks.map((b) => (
-          <div
-            key={b.id}
-            data-block={b.id}
-            data-page={b.pageIndex}
-            className={"ir-" + b.kind}
+        {!loaded.length && (
+          <p role="status">{indexMessage || "正在载入页面…"}</p>
+        )}
+        {loaded.map((entry) => (
+          <section
+            className="flow-page"
+            data-flow-page={entry.page}
+            key={entry.page}
           >
-            <p data-reflow-text>
-              <References
-                text={b.text}
-                mentions={mentions.filter((m) => m.blockId === b.id)}
-                open={onReference}
-                leave={leaveReference}
-              />
-            </p>
-            <button
-              title="定位原文"
-              aria-label="定位原文"
-              onClick={() => original(b)}
-            >
-              ↗
-            </button>
-          </div>
+            {entry.status && (
+              <p role="status" data-flow-empty>
+                第 {entry.page} 页 · {entry.status}
+              </p>
+            )}
+            {entry.blocks.map((b) => (
+              <div
+                key={b.id}
+                data-block={b.id}
+                data-page={b.pageIndex}
+                className={"ir-" + b.kind}
+              >
+                <p data-reflow-text>
+                  <References
+                    text={b.text}
+                    mentions={entry.mentions.filter((m) => m.blockId === b.id)}
+                    open={onReference}
+                    leave={leaveReference}
+                  />
+                </p>
+                <button
+                  title="定位原文"
+                  aria-label="定位原文"
+                  onClick={() => original(b)}
+                >
+                  ↗
+                </button>
+              </div>
+            ))}
+          </section>
         ))}
+        <div ref={sentinel} aria-hidden="true" />
       </article>
     </section>
   );
@@ -183,14 +257,33 @@ function References({
             open(mention, e.currentTarget.getBoundingClientRect(), false)
           }
           onPointerLeave={leave}
+          onFocus={(e) =>
+            open(
+              mention,
+              e.currentTarget.getBoundingClientRect(),
+              false,
+              e.currentTarget,
+            )
+          }
+          onBlur={leave}
           onClick={(e) => {
             if (window.getSelection()?.isCollapsed !== false)
-              open(mention, e.currentTarget.getBoundingClientRect(), true);
+              open(
+                mention,
+                e.currentTarget.getBoundingClientRect(),
+                true,
+                e.currentTarget,
+              );
           }}
           onKeyDown={(e) => {
             if (e.key === "Enter" || e.key === " ") {
               e.preventDefault();
-              open(mention, e.currentTarget.getBoundingClientRect(), true);
+              open(
+                mention,
+                e.currentTarget.getBoundingClientRect(),
+                true,
+                e.currentTarget,
+              );
             }
           }}
         >

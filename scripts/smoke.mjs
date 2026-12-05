@@ -58,7 +58,11 @@ async function read(expression) {
     expression,
     returnByValue: true,
   });
-  if (result.exceptionDetails) throw Error(result.exceptionDetails.text);
+  if (result.exceptionDetails)
+    throw Error(
+      result.exceptionDetails.exception?.description ??
+        result.exceptionDetails.text,
+    );
   return result.result.value;
 }
 async function ipc(command, args) {
@@ -293,14 +297,145 @@ desktopRun: try {
         "document.querySelector('.reference-link')?.textContent==='Table I'",
       ),
     );
+    const viewport = (width, height, deviceScaleFactor = 1) =>
+      send("Emulation.setDeviceMetricsOverride", {
+        width,
+        height,
+        deviceScaleFactor,
+        mobile: false,
+      });
+    const geometry = (selector, scrollSelector = ".reflow") =>
+      read(`(()=> {
+        const r=document.querySelector('${selector}').getBoundingClientRect();
+        return [r.x,r.width,document.querySelector('${scrollSelector}').scrollTop];
+      })()`);
+    const renderedReference =
+      "document.querySelector('.reference-card canvas:not([hidden])')?.width>100";
+    const capture = async (name) => {
+      if (process.env.CLOUDEA_UI_SCREENSHOTS !== "1") return;
+      const snapshot = await send("Page.captureScreenshot", { format: "png" });
+      await writeFile(
+        `.runtime/ui-v3-${name}.png`,
+        Buffer.from(snapshot.data, "base64"),
+      );
+    };
+    for (const [width, height] of [
+      [1440, 900],
+      [1280, 800],
+      [1180, 760],
+      [1000, 760],
+      [800, 560],
+    ]) {
+      const wide = width >= 1180;
+      await viewport(width, height);
+      await delay(200);
+      const before = await geometry(".reflow article");
+      await read("document.querySelector('.reference-link').focus()");
+      await waitFor(() =>
+        read(
+          wide
+            ? renderedReference
+            : "!!document.querySelector('.reference-peek')",
+        ),
+      );
+      if (!wide) await click("查看 Table I");
+      await waitFor(() => read(renderedReference));
+      if (wide) await click("固定");
+      const bounds = await geometry(".reference-card");
+      assert.deepEqual(await geometry(".reflow article"), before);
+      assert.equal(
+        await read("document.querySelector('.reference-card').dataset.docked"),
+        String(wide),
+      );
+      if (wide)
+        assert.ok(
+          bounds[0] + bounds[1] <= before[0],
+          "left card must stay outside text",
+        );
+      await read("document.querySelector('.pet-body').click()");
+      await waitFor(() => read("!!document.querySelector('.pet-bubble')"));
+      assert.deepEqual(await geometry(".reflow article"), before);
+      if (wide) {
+        const chat = await geometry(".pet-bubble");
+        assert.ok(
+          chat[0] >= before[0] + before[1],
+          "AI panel must stay outside text",
+        );
+        assert.ok(await read("!!document.querySelector('.reference-card')"));
+        if (width === 1440) await capture("reflow-wide");
+        await read(
+          "document.querySelector('.reference-card button[aria-label]').click()",
+        );
+      } else
+        await waitFor(() => read("!document.querySelector('.reference-card')"));
+      await read("document.querySelector('.pet-body').click()");
+      await waitFor(() => read("!document.querySelector('.pet-bubble')"));
+      assert.deepEqual(await geometry(".reflow article"), before);
+      await read("document.activeElement.blur()");
+    }
+    await viewport(1440, 900);
+    await delay(150);
     await read("document.querySelector('.reference-link').click()");
+    await waitFor(() => read(renderedReference));
+    await click("查看原文 · 第 64 页");
     await waitFor(() =>
       read(
-        "document.querySelector('.reference-card canvas:not([hidden])')?.width>100",
+        "!!document.querySelector('.source-highlight span') && !document.querySelector('.reflow')",
       ),
     );
+    await waitFor(() =>
+      read(
+        "!!document.querySelector('.page[data-page-number=\"64\"] .textLayer')",
+      ),
+    );
+    const paperPage = '.page[data-page-number="64"]';
+    const paperBefore = await geometry(".pdfViewer " + paperPage, ".pdf-host");
+    await click("阅读设置");
+    await click("本页引用", "document.querySelector('.reader-menu')");
+    await click("Table I", "document.querySelector('.reader-references')");
+    await waitFor(() => read(renderedReference));
+    assert.deepEqual(
+      await geometry(".pdfViewer " + paperPage, ".pdf-host"),
+      paperBefore,
+    );
+    await read("document.querySelector('.pet-body').click()");
+    await waitFor(() => read("!!document.querySelector('.pet-bubble')"));
+    assert.deepEqual(
+      await geometry(".pdfViewer " + paperPage, ".pdf-host"),
+      paperBefore,
+    );
+    await capture("pdf-wide");
+    await read("document.querySelector('.pet-body').click()");
     await read(
       "document.querySelector('.reference-card button[aria-label]').click()",
+    );
+    await click("阅读设置");
+    for (const theme of ["green", "dark", "paper"]) {
+      await read(`(()=> {
+        const t=document.querySelector('.reader-menu select');
+        t.value='${theme}';t.dispatchEvent(new Event('change',{bubbles:true}));
+      })()`);
+      await waitFor(() =>
+        read(`!!document.querySelector('.reading.theme-${theme}')`),
+      );
+      assert.deepEqual(
+        await geometry(".pdfViewer " + paperPage, ".pdf-host"),
+        paperBefore,
+      );
+      if (theme !== "paper") await capture(theme);
+    }
+    await click("阅读设置");
+    await click("返回阅读位置");
+    await waitFor(() =>
+      read(
+        "document.querySelector('.reference-link')?.textContent==='Table I'",
+      ),
+    );
+    await waitFor(() =>
+      read('!!document.querySelector("[data-flow-page=\\"65\\"]")'),
+    );
+    console.log(
+      "Reference focus, PDF crop, return to reflow, continuous pages, and unchanged geometry at five viewport widths passed",
     );
     const selectTerm = () =>
       read(`(()=>{

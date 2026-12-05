@@ -150,7 +150,14 @@ export function Pet({
           setHidden(false);
           dispatch("open");
         }
-      } else if (event.key === "Escape" && expanded) {
+      } else if (
+        event.key === "Escape" &&
+        expanded &&
+        !(
+          event.target instanceof Element &&
+          event.target.closest(".reference-card")
+        )
+      ) {
         event.preventDefault();
         event.stopPropagation();
         close();
