@@ -2,6 +2,7 @@ mod blob;
 mod database;
 mod keys;
 pub mod library;
+pub mod reading;
 pub use blob::Blobs;
 pub use database::Repository;
 use keys::Credential;

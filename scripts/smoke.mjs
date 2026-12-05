@@ -1,6 +1,7 @@
+import { readerFixture } from "./reader-fixture.mjs";
 // Run with the CDP URL of the dedicated CloudeaReader debug process.
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, writeFile, unlink, rmdir } from "node:fs/promises";
+import { mkdtemp, writeFile, unlink, rmdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
@@ -65,10 +66,7 @@ try {
   const key = "Cloudea-smoke-" + randomUUID();
   const dir = await mkdtemp(path.join(tmpdir(), "cloudea-shelf-"));
   const file = path.join(dir, key + ".pdf");
-  const sample = (await readFile("public/specimen.pdf", "latin1")).replace(
-    "%%EOF",
-    "% " + key + "\n%%EOF",
-  );
+  const sample = readerFixture(key);
   await writeFile(file, sample, "latin1");
   try {
     const card = `[...document.querySelectorAll('article')].find(a=>a.querySelector('h2')?.textContent===${JSON.stringify(key)})`;
@@ -86,12 +84,26 @@ try {
         ),
       );
     }
+    const started=performance.now();
     await click("打开原文", card);
     await waitFor(() =>
       read(
-        "document.body.innerText.includes('1 / 1') && document.querySelector('.preview-page')?.width===780",
+        "document.body.innerText.includes('1 / 128') && document.querySelector('.pdfViewer canvas')?.width>0",
       ),
     );
+    await waitFor(() =>
+      read(
+        "document.querySelector('.pdfViewer .textLayer')?.textContent.includes('Reading in context')",
+      ),
+    );
+    console.log("10 MiB / 128 pages, first text layer (ms):",Math.round(performance.now()-started));
+    await read("document.querySelector('.pdfViewer .page[data-page-number=\"64\"]').scrollIntoView()");
+    await waitFor(()=>read("document.body.innerText.includes('64 / 128')"));
+    assert.ok(await read("document.querySelectorAll('.pdfViewer canvas').length<20"));
+    await delay(400);
+    await click("← 返回书架");
+    await click("打开原文",card);
+    await waitFor(()=>read("document.body.innerText.includes('64 / 128')"));
     await click("← 返回书架");
     await click("删除", card);
     await click("确认删除");
@@ -156,7 +168,6 @@ try {
     "首字 R",
     "错误密钥读取失败",
     "回读并清除",
-    "系统朗读结束",
   ].entries()) {
     await read('document.querySelectorAll("button")[' + i + "].click()");
     await waitFor(() => read('!document.querySelector("button").disabled'));

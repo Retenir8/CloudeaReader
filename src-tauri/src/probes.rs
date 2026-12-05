@@ -4,7 +4,6 @@ use std::{
     error::Error,
     ffi::{c_char, c_int, c_void},
     path::Path,
-    process::Command,
     sync::Mutex,
 };
 use uuid::Uuid;
@@ -49,22 +48,6 @@ pub fn credential() -> ProbeResult {
         return Err("凭据回读不匹配".into());
     }
     Ok("测试凭据已写入、回读并清除".into())
-}
-
-pub fn speech() -> ProbeResult {
-    use std::os::windows::process::CommandExt;
-    let script = r#"$ErrorActionPreference='Stop'; Add-Type -AssemblyName System.Speech; $s=New-Object System.Speech.Synthesis.SpeechSynthesizer; try { $v=$s.GetInstalledVoices() | Where-Object { $_.Enabled -and $_.VoiceInfo.Culture.TwoLetterISOLanguageName -eq 'en' } | Select-Object -First 1; if (!$v) { throw 'No English voice installed' }; $s.SelectVoice($v.VoiceInfo.Name); $s.Speak('Cloudea Reader. A quiet place to read.'); Write-Output $v.VoiceInfo.Name } finally { $s.Dispose() }"#;
-    let out = Command::new("powershell.exe")
-        .creation_flags(0x08000000)
-        .args(["-NoProfile", "-NonInteractive", "-Command", script])
-        .output()?;
-    if !out.status.success() {
-        return Err("Windows 英文语音或音频输出不可用".into());
-    }
-    Ok(format!(
-        "系统朗读结束 · {}",
-        String::from_utf8_lossy(&out.stdout).trim()
-    ))
 }
 
 // The global PDFium instance must be initialized, used, and destroyed on one thread at a time.
@@ -145,10 +128,5 @@ mod tests {
     #[test]
     fn pdf_text_bounds() {
         pdf(&Path::new(env!("CARGO_MANIFEST_DIR")).join("resources/pdfium.dll")).unwrap();
-    }
-    #[test]
-    #[ignore = "plays audible speech"]
-    fn english_voice() {
-        speech().unwrap();
     }
 }

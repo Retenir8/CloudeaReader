@@ -237,3 +237,85 @@ dialog .actions {
   margin: 24px auto;
   background: white;
 }
+.reader-scroll {
+  overflow: auto;
+}
+.reader-page {
+  position: relative;
+  width: max-content;
+  margin: 24px auto;
+  --scale-round-x: 1px;
+  --scale-round-y: 1px;
+}
+.reader-page .preview-page {
+  max-width: none;
+  margin: 0;
+}
+.reading {
+  position: fixed;
+  inset: 0;
+  padding: 0;
+  margin: 0;
+  max-width: none;
+  background: #e5e6e1;
+}
+.pdf-host {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.reading-toolbar,
+.reader-menu,
+.selection-count,
+.reader-error {
+  position: fixed;
+  z-index: 3;
+  background: #fffefa;
+  color: #30362e;
+  border: 1px solid #cdd3c8;
+  border-radius: 10px;
+  padding: 8px;
+}
+.reading-toolbar {
+  left: 50%;
+  top: 8px;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 10px;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+}
+.reading-toolbar.shown,
+.reading-toolbar:focus-within {
+  opacity: 1;
+  pointer-events: auto;
+}
+.reader-menu {
+  top: 70px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(92vw, 540px);
+  padding: 16px;
+}
+.reader-menu input {
+  width: 5em;
+}
+.reader-menu h2 {
+  margin-bottom: 12px;
+}
+.selection-count,
+.reader-error {
+  bottom: 18px;
+  left: 16px;
+}
+.theme-green .pdfViewer canvas {
+  filter: sepia(0.3) hue-rotate(38deg);
+}
+.theme-dark {
+  background: #20231f;
+}
+.theme-dark .pdfViewer canvas {
+  filter: invert(0.91) hue-rotate(180deg);
+}

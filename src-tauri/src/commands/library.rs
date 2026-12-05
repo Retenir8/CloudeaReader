@@ -219,3 +219,19 @@ pub async fn read_pdf_range(
     })
     .await
 }
+use cloudea_reader::storage::reading::Position;
+#[tauri::command]
+pub async fn get_reading_progress(
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<Option<Position>> {
+    run(state, move |s| s.position(&id)).await
+}
+#[tauri::command]
+pub async fn save_reading_progress(
+    state: State<'_, AppState>,
+    id: String,
+    position: Position,
+) -> Result<()> {
+    run(state, move |s| s.save_position(&id, position)).await
+}

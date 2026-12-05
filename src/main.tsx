@@ -10,7 +10,6 @@ const checks: [Probe, string][] = [
   ["pdfium", "提取字符坐标"],
   ["storage", "验证加密数据库"],
   ["keyring", "验证系统钥匙串"],
-  ["tts", "播放英文样句"],
 ];
 function App() {
   const [diagnostics, setDiagnostics] = useState(false);

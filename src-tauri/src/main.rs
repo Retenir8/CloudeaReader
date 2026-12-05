@@ -43,7 +43,6 @@ async fn run_probe(
         "storage" => probes::storage(),
         "keyring" => probes::credential(),
         "pdfium" => probes::pdf(&app.path().resource_dir()?.join("resources/pdfium.dll")),
-        "tts" => probes::speech(),
         _ => Err("未知验证项目".into()),
     })
     .await
@@ -83,6 +82,8 @@ fn main() {
             delete_document,
             vocabulary_sources,
             read_pdf_range,
+            get_reading_progress,
+            save_reading_progress,
             cancel_storage_check
         ])
         .run(tauri::generate_context!())
