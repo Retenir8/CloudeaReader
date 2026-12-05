@@ -68,3 +68,7 @@ begin_reader_session({id}) 返回文献独立的会话 ID。sync_reader_context(
 ## Phase 07 模型请求
 
 ai_profile/save_ai_profile/remove_ai_profile/test_ai_profile 管理两组模型配置。读取配置只返回 hasKey。测试连接只读取服务的模型列表。prepare_ai 从当前阅读会话及 SQLCipher 资料库生成一次性发送预览。send_ai 必须传入该预览 ID，采用 Channel 返回 started、delta、usage、completed、cancelled 或 error。cancel_ai 按会话和请求 ID 中止连接。关闭阅读会回收预览、请求和近期对话。
+
+## Phase 09 阅读统计
+
+reading_tick({sessionId, page, visible, idleMs}) 由阅读页定期调用，Rust 复核对应原生窗口的焦点与会话，通过单调时钟计算有效时长。reading_statistics() 返回累计和最近 84 天记录。reading_detail({id}) 返回章节进度和难度。set_reading_idle({seconds}) 修改空闲阈值。

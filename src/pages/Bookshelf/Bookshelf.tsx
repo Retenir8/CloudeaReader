@@ -13,10 +13,11 @@ import { WordBook } from "../../features/reading-tools/WordBook";
 import type { Anchor } from "../../features/reading-tools/anchors";
 import { StoragePanel } from "../../StoragePanel";
 import { ModelSettings } from "../../features/companion/ModelSettings";
+import { Statistics } from "../../features/statistics/Statistics";
 import { errorMessage } from "../../services/ipc";
 
 type Modal =
-  | { view: "import" | "settings" | "words" }
+  | { view: "import" | "settings" | "words" | "statistics" }
   | { view: "edit" | "delete"; paper: Paper };
 
 export function Bookshelf({ diagnostics }: { diagnostics: () => void }) {
@@ -197,6 +198,13 @@ export function Bookshelf({ diagnostics }: { diagnostics: () => void }) {
           </button>
           <button
             className="quiet"
+            disabled={!native}
+            onClick={() => setModal({ view: "statistics" })}
+          >
+            阅读记录
+          </button>
+          <button
+            className="quiet"
             onClick={() => setModal({ view: "settings" })}
           >
             设置
@@ -370,6 +378,7 @@ export function Bookshelf({ diagnostics }: { diagnostics: () => void }) {
                 delete: "删除文献",
                 settings: "设置",
                 words: "生词本",
+                statistics: "阅读记录",
               }[modal.view]}
           </h2>
           <button
@@ -415,6 +424,7 @@ export function Bookshelf({ diagnostics }: { diagnostics: () => void }) {
           </>
         )}
         {modal?.view === "words" && <WordBook open={openAnchor} />}
+        {modal?.view === "statistics" && <Statistics />}
         {modal?.view === "edit" && (
           <form
             onSubmit={(e) => {

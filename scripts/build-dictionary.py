@@ -17,7 +17,8 @@ def entries(path):
             lemma = next((x[2:] for x in row["exchange"].split("/") if x.startswith("0:")), "").lower()
             translation = (row["translation"] or row["definition"]).replace(r"\n", "\n").strip()
             if word and translation:
-                yield word, row["phonetic"], translation, lemma
+                ranks = [int(row[key] or 0) for key in ("bnc", "frq")]
+                yield word, row["phonetic"], translation, lemma, min((rank for rank in ranks if rank > 0), default=0)
 
 
 def main():
@@ -30,8 +31,8 @@ def main():
     partial = target.with_suffix(".building")
     partial.unlink(missing_ok=True)
     with closing(sqlite3.connect(partial)) as db:
-        db.execute("CREATE TABLE definitions(word TEXT PRIMARY KEY, phonetic TEXT, definition TEXT, lemma TEXT) WITHOUT ROWID")
-        db.executemany("INSERT OR IGNORE INTO definitions VALUES(?,?,?,?)", entries(opts.csv))
+        db.execute("CREATE TABLE definitions(word TEXT PRIMARY KEY, phonetic TEXT, definition TEXT, lemma TEXT, rank INTEGER NOT NULL) WITHOUT ROWID")
+        db.executemany("INSERT OR IGNORE INTO definitions VALUES(?,?,?,?,?)", entries(opts.csv))
         count = db.execute("SELECT COUNT(*) FROM definitions").fetchone()[0]
         db.commit()
         db.execute("VACUUM")

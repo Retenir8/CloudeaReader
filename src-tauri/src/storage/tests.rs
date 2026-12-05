@@ -307,3 +307,78 @@ fn library_dedup_attach_delete_and_recover() {
     let s = Store::with_credential(root.path(), &vault).unwrap();
     assert_eq!(s.blobs.verify(|_| Ok(())).unwrap(), 0);
 }
+
+#[test]
+fn reading_ledger_and_difficulty_use_persisted_activity_and_real_dictionary() {
+    use crate::parser::{Block, Parsed, Rect};
+    let root = tempfile::tempdir().unwrap();
+    let vault = Memory::default();
+    let mut store = Store::with_credential(root.path(), &vault).unwrap();
+    let document = store
+        .import(
+            Some(include_bytes!("../../../public/specimen.pdf")),
+            library::Metadata {
+                title: "statistics".into(),
+                pages: Some(1),
+                ..Default::default()
+            },
+            None,
+        )
+        .unwrap();
+    store
+        .record_reading("session", &document.id, 0, 5000)
+        .unwrap();
+    store
+        .record_reading("session", &document.id, 0, 3500)
+        .unwrap();
+    assert!(store
+        .record_reading("session", &document.id, 1, 1000)
+        .is_err());
+    store.change_idle_seconds(60).unwrap();
+    assert!(store.change_idle_seconds(0).is_err());
+    let text="The attention mechanism maps context based on the conditional distribution of a sequence. Although the experiments are expensive, this approach provides practical evidence about the efficiency of the framework in different conditions. The authors describe the attention mechanism and its robustness with several reference settings.";
+    let rect = Rect {
+        x: 0.1,
+        y: 0.1,
+        w: 0.8,
+        h: 0.2,
+    };
+    store
+        .save_ir(
+            &document.id,
+            Parsed {
+                pages: 1,
+                blocks: vec![Block {
+                    id: "paragraph".into(),
+                    page_index: 0,
+                    text: text.into(),
+                    rect,
+                    kind: "paragraph".into(),
+                    level: 0,
+                    confidence: 0.9,
+                    html_paragraph: None,
+                    visual_region: None,
+                    offsets: (0..text.chars().count() as u32).collect(),
+                    lines: vec![(0, rect)],
+                    sentences: vec![(0, text.chars().count() as u32)],
+                }],
+            },
+        )
+        .unwrap();
+    drop(store);
+    let store = Store::with_credential(root.path(), &vault).unwrap();
+    let summary = serde_json::to_value(store.statistics().unwrap()).unwrap();
+    assert_eq!(summary["activeMs"], 8500);
+    assert_eq!(summary["idleSeconds"], 60);
+    assert_eq!(
+        summary["days"].as_array().unwrap().last().unwrap()["activeMs"],
+        8500
+    );
+    let dictionary = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("resources/ecdict.db");
+    let detail =
+        serde_json::to_value(store.reading_detail(&document.id, &dictionary).unwrap()).unwrap();
+    assert_eq!(detail["visitedPages"], 1);
+    assert!(detail["difficulty"]["score"]
+        .as_u64()
+        .is_some_and(|value| value <= 100));
+}

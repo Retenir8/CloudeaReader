@@ -24,6 +24,7 @@ pub(crate) struct ReaderSession {
     sequence: u32,
     demo: Option<Uuid>,
     pub(crate) ai: crate::ai_commands::SessionAi,
+    pub(crate) clock: cloudea_reader::storage::statistics::Clock,
 }
 impl ReadingSessions {
     fn begin(&self, document: Uuid) -> Result<String> {
@@ -36,6 +37,7 @@ impl ReadingSessions {
             sequence: 0,
             demo: None,
             ai: Default::default(),
+            clock: Default::default(),
         });
         Ok(id.to_string())
     }

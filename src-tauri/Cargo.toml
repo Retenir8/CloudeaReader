@@ -27,6 +27,7 @@ percent-encoding = "2"
 dom_query = {version="0.30",default-features=false}
 rfd = "0.15"
 futures-util = "0.3"
+chrono = "0.4"
 
 [features]
 custom-protocol = ["tauri/custom-protocol"]

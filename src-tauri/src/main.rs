@@ -21,6 +21,9 @@ use library_commands::*;
 #[path = "commands/pet.rs"]
 mod pet_commands;
 use pet_commands::*;
+#[path = "commands/statistics.rs"]
+mod statistics_commands;
+use statistics_commands::*;
 #[path = "commands/store.rs"]
 mod store_commands;
 use serde::Serialize;
@@ -129,6 +132,10 @@ fn main() {
             prepare_ai,
             send_ai,
             cancel_ai,
+            reading_tick,
+            reading_statistics,
+            set_reading_idle,
+            reading_detail,
             get_reading_progress,
             save_reading_progress,
             cancel_storage_check

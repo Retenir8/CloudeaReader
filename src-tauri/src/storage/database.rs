@@ -15,6 +15,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../../migrations/004_ir.sql"),
     include_str!("../../migrations/005_html.sql"),
     include_str!("../../migrations/006_vocabulary.sql"),
+    include_str!("../../migrations/007_statistics.sql"),
 ];
 pub(super) fn migrate(conn: &mut Connection, migrations: &[&str]) -> Result<()> {
     let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;

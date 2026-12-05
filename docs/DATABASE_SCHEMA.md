@@ -39,3 +39,7 @@ SQLCipher 仅负责数据库文件的加密，原始 PDF、图表截图、临时
 Windows 本地应用资料目录内，database/cloudeareader.db 保存 SQLCipher 数据，documents/<uuid>.enc 保存独立文献密文，cache/encrypted 为缓存保留目录，logs/app.log 仅接受枚举事件。Phase 02 负责导入流程以及数据库记录与文献文件的关联。
 
 迁移 002_library.sql 增补作者、页数、警告和文件长度；identifiers、document_tags 保存来源标识与标签。vocabulary_sources 的外键在保留生词时随文献删除置空。blob_cleanup 记录已从数据库解绑、等待磁盘回收的密文。
+
+## Phase 09 阅读记录
+
+reading_activity 按阅读会话与记录时的本地日期合计，删除原文后时长仍保留。reading_pages 以文献和零起始页号累计有效阅读时间，随原文删除。两个计数在同一事务内修改。

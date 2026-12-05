@@ -26,6 +26,8 @@ import { useDocumentIndex } from "../../features/reading-tools/useDocumentIndex"
 import { Pet, type Feed } from "../../features/companion/Pet";
 import { FrameSelection } from "../../features/companion/FrameSelection";
 import { useReadingContext } from "../../features/companion/useReadingContext";
+import { useReadingClock } from "../../features/statistics/useReadingClock";
+import { ReadingDetail } from "../../features/statistics/Statistics";
 type Theme = "paper" | "green" | "dark";
 type Position = {
   pageIndex: number;
@@ -124,6 +126,7 @@ export function Preview({
     indexed: index.ready,
     selectedAnchor: feed?.anchor ?? null,
   });
+  useReadingClock(pet.session, page, pages > 0);
   useEffect(() => {
     if (!highlight || !host.current) return;
     const node = host.current.querySelector<HTMLElement>(
@@ -432,6 +435,13 @@ export function Preview({
       {menu && (
         <section className="reader-menu">
           <h2>{paper.title}</h2>
+          <ReadingDetail
+            id={paper.id}
+            jump={(n) => {
+              if (viewer.current) viewer.current.currentPageNumber = n;
+              setMenu(false);
+            }}
+          />
           <div className="actions">
             <button onClick={() => zoom(0.8)}>缩小</button>
             <button onClick={() => zoom(1.25)}>放大</button>

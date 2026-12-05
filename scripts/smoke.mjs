@@ -386,10 +386,18 @@ try {
       "Silent companion, viewport context, PDF frame selection, reflow feed, streaming/cancel, reduced motion and session reset passed",
     );
     await click("← 返回书架");
+    const reading = await ipc("reading_statistics", {});
+    assert.ok(Number.isFinite(reading.activeMs));
+    console.log("Foreground reading recorded (ms):", reading.activeMs);
     await click("删除", card);
     await read("document.querySelector('dialog input[type=checkbox]').click()");
     await click("确认删除");
     await waitFor(() => read(`!(${card})`));
+    await click("阅读记录");
+    await waitFor(() =>
+      read("document.querySelectorAll('.reading-heatmap span').length === 84"),
+    );
+    await click("关闭");
     console.log(
       "Native picker, PDF metadata, deduplication, preview and deletion passed",
     );
