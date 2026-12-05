@@ -1,0 +1,28 @@
+{
+  "app": {
+    "windows": [
+      {
+        "title": "CloudeaReader",
+        "width": 960,
+        "height": 760,
+        "devtools": false
+      }
+    ]
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "resources": {
+      "resources/pdfium.dll": "resources/pdfium.dll",
+      "resources/ecdict.db": "resources/ecdict.db",
+      "resources/licenses/": "resources/licenses/",
+      "resources/windows/libcrypto-3-x64.dll": "libcrypto-3-x64.dll",
+      "resources/windows/libssl-3-x64.dll": "libssl-3-x64.dll"
+    },
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser"
+      }
+    }
+  }
+}

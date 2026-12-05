@@ -71,20 +71,24 @@ async function ipc(command, args) {
     throw Error(command + ": " + result.exceptionDetails.text);
   return result.result.value;
 }
-try {
+desktopRun: try {
   const click = async (label, scope = "document") => {
     const expr = `[...${scope}.querySelectorAll('button')].find(b=>b.textContent===${JSON.stringify(label)} && !b.disabled)`;
     await waitFor(() => read(`Boolean(${expr})`));
     await read(`${expr}.click()`);
   };
-  const key = "Cloudea-smoke-" + randomUUID();
+  const mode = process.argv[4] ?? "full";
+  const key =
+    mode === "full"
+      ? "Cloudea-smoke-" + randomUUID()
+      : "Cloudea-upgrade-fixture";
   const dir = await mkdtemp(path.join(tmpdir(), "cloudea-shelf-"));
   const file = path.join(dir, key + ".pdf");
   const sample = readerFixture(key);
   await writeFile(file, sample, "latin1");
   try {
     const card = `[...document.querySelectorAll('article')].find(a=>a.querySelector('h2')?.textContent===${JSON.stringify(key)})`;
-    for (let pass = 0; pass < 2; pass++) {
+    for (let pass = 0; mode !== "upgrade" && pass < 2; pass++) {
       await click("＋ 导入文献");
       await click("选择本地 PDF");
       execFileSync(
@@ -98,11 +102,12 @@ try {
         ),
       );
     }
+    await waitFor(() => read(`Boolean(${card})`));
     const started = performance.now();
     await click("打开原文", card);
     await waitFor(() =>
       read(
-        "document.body.innerText.includes('1 / 128') && document.querySelector('.pdfViewer canvas')?.width>0",
+        `document.body.innerText.includes('${mode === "upgrade" ? "64" : "1"} / 128') && document.querySelector('.pdfViewer canvas')?.width>0`,
       ),
     );
     await waitFor(() =>
@@ -114,6 +119,20 @@ try {
       "10 MiB / 128 pages, first text layer (ms):",
       Math.round(performance.now() - started),
     );
+    if (mode === "upgrade") {
+      console.log("Reopened previous-version encrypted PDF at saved page 64");
+      break desktopRun;
+    }
+    if (mode === "seed") {
+      await read(
+        "document.querySelector('.pdfViewer .page[data-page-number=\"64\"]').scrollIntoView()",
+      );
+      await waitFor(() => read("document.body.innerText.includes('64 / 128')"));
+      await delay(500);
+      await click("← 返回书架");
+      console.log("Saved previous-version encrypted PDF at page 64");
+      break desktopRun;
+    }
     assert.equal(
       await read("document.querySelector('.companion').dataset.petState"),
       "idle",
@@ -269,7 +288,11 @@ try {
     );
     await click("查看原版");
     await click("← 返回书架");
+    const license = await ipc("license_status", {});
+    assert.match(license.machineCode, /^[a-f0-9]{64}$/);
+    assert.equal(license.licensed, false);
     let calls = 0;
+    let cancelled = false;
     const model = createServer(async (req, res) => {
       assert.equal(req.url, "/v1/chat/completions");
       const chunks = [];
@@ -282,6 +305,13 @@ try {
       res.write(
         'data: {"choices":[{"delta":{"content":"已验证 [S1] "}}]}\r\n\r\n',
       );
+      if (calls === 2) {
+        res.once("close", () => {
+          cancelled = !res.writableEnded;
+        });
+        await delay(3000);
+        if (res.destroyed) return;
+      }
       await delay(150);
       res.end(
         'data: {"choices":[{"delta":{"content":"[S999]"}}],"usage":{"prompt_tokens":18,"completion_tokens":5}}\n\ndata: [DONE]\n\n',
@@ -339,13 +369,30 @@ try {
         await read("document.querySelector('.pet-answer').textContent"),
         "已验证 [S1] ",
       );
+      await click("预览发送内容");
+      await click("确认发送");
+      await waitFor(() =>
+        read(
+          "document.querySelector('.companion')?.dataset.petState==='streaming'",
+        ),
+      );
+      await click("停止", "document.querySelector('.pet-bubble')");
+      await waitFor(() => Promise.resolve(cancelled));
+      await click("预览发送内容");
+      await click("确认发送");
+      await waitFor(() =>
+        read(
+          "!![...document.querySelectorAll('.pet-bubble button')].find(b=>b.textContent==='原文 S1')",
+        ),
+      );
+      assert.equal(calls, 3);
       await click("原文 S1");
       await waitFor(() =>
         read("!!document.querySelector('.source-highlight span')"),
       );
       await click("← 返回书架");
       console.log(
-        "BYOK loopback SSE, exact preview, offline allowance, validated citation and source jump passed",
+        "BYOK loopback SSE, exact preview, transport cancellation, validated citation and source jump passed",
       );
     } finally {
       await ipc("remove_ai_profile", { tier: "light" });

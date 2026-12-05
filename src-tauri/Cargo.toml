@@ -1,6 +1,6 @@
 [package]
 name = "cloudea-reader"
-version = "0.0.1"
+version = "1.0.0-rc.1"
 edition = "2021"
 
 [build-dependencies]
@@ -9,7 +9,7 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 tauri = { version = "2", features = [] }
 serde = { version = "1", features = ["derive"] }
-rusqlite = { version = "0.32", features = ["bundled-sqlcipher"] }
+rusqlite = { version = "0.43", features = ["bundled-sqlcipher", "fallible_uint"] }
 keyring = { version = "3", features = ["windows-native"] }
 tempfile = "3"
 uuid = { version = "1", features = ["v4"] }
@@ -27,7 +27,7 @@ percent-encoding = "2"
 dom_query = {version="0.30",default-features=false}
 rfd = "0.15"
 futures-util = "0.3"
-chrono = "0.4"
+time = { version = "0.3", features = ["local-offset"] }
 openssl = "0.10"
 
 [target.'cfg(windows)'.dependencies]

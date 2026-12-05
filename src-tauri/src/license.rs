@@ -1,5 +1,4 @@
 use crate::storage::{fault, Fault, Result, Store};
-use chrono::Utc;
 use openssl::{
     pkey::{Id, PKey},
     sign::Verifier,
@@ -7,6 +6,7 @@ use openssl::{
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::sync::OnceLock;
+use time::OffsetDateTime;
 use uuid::Uuid;
 
 const PUBLIC_KEY: &str = "ecc13fdcb93a5333c88e712cd1c8c24a87fdd94ea5bb8a4d9be103e32a9f4d8c";
@@ -142,7 +142,7 @@ fn current(text: &str) -> Result<Payload> {
         text,
         &hex::decode(PUBLIC_KEY).map_err(|_| KEY_INVALID)?,
         machine_code()?,
-        Utc::now().timestamp(),
+        OffsetDateTime::now_utc().unix_timestamp(),
     )
 }
 impl Store {

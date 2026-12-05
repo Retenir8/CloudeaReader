@@ -1,6 +1,5 @@
 use super::{library::INVALID, Result, Store, DATABASE};
 use crate::parser::Block;
-use chrono::{Days, Local};
 use rusqlite::{params, Connection, OpenFlags, OptionalExtension};
 use serde::Serialize;
 use std::{
@@ -8,8 +7,14 @@ use std::{
     path::Path,
     time::Instant,
 };
+use time::{Duration, OffsetDateTime};
 
 const DEFAULT_IDLE: u32 = 120;
+fn local_date() -> time::Date {
+    OffsetDateTime::now_local()
+        .unwrap_or_else(|_| OffsetDateTime::now_utc())
+        .date()
+}
 #[derive(Default)]
 pub struct Clock {
     previous: Option<(Instant, u32, bool)>,
@@ -109,7 +114,7 @@ impl Store {
         if ms == 0 || ms > 7000 {
             return Err(INVALID);
         }
-        let date = Local::now().date_naive().to_string();
+        let date = local_date().to_string();
         let tx = self.repository.0.transaction()?;
         let pages: Option<u32> = tx
             .query_row("SELECT pages FROM documents WHERE id=?1", [document], |r| {
@@ -142,8 +147,8 @@ impl Store {
             |r| Ok((r.get(0)?, r.get(1)?)),
         )?;
         let words = db.query_row("SELECT COUNT(*) FROM vocabulary", [], |r| r.get(0))?;
-        let today = Local::now().date_naive();
-        let first = today - Days::new(83);
+        let today = local_date();
+        let first = today - Duration::days(83);
         let mut rows=db.prepare("SELECT local_day,SUM(active_ms) FROM reading_activity WHERE local_day>=?1 GROUP BY local_day")?;
         let values = rows
             .query_map([first.to_string()], |r| {
@@ -152,7 +157,7 @@ impl Store {
             .collect::<rusqlite::Result<HashMap<_, _>>>()?;
         let days = (0..84)
             .map(|i| {
-                let day = (first + Days::new(i)).to_string();
+                let day = (first + Duration::days(i)).to_string();
                 let active_ms = values.get(&day).copied().unwrap_or(0);
                 Day { day, active_ms }
             })

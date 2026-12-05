@@ -5,4 +5,7 @@ src-tauri/gen/
 .runtime/
 *.log
 src-tauri/resources/pdfium.dll
+src-tauri/resources/windows/
+src-tauri/resources/licenses/dependencies/
+release/
 __pycache__/
