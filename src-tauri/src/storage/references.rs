@@ -13,7 +13,7 @@ pub struct ReferenceMention {
 }
 #[derive(Serialize)]
 pub struct ReferenceTarget {
-    anchor: Anchor,
+    pub(crate) anchor: Anchor,
     region: Option<Rect>,
     caption: String,
 }

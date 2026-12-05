@@ -64,3 +64,7 @@ lookup_word({text}) 返回词目、音标和释义。bookmark_word({id, selectio
 begin_reader_session({id}) 返回文献独立的会话 ID。sync_reader_context({sessionId, viewport, sequence}) 在 Rust 内存中保存最新上下文，包括视图、可见区域、文本块、章节和选区锚点。原版视图按 PDF 坐标与 IR 行相交，重排按可见块 ID 查找。关闭阅读时调用 end_reader_session({sessionId})。较旧会话无法写入或清理新会话。视口更新在前端防抖 250 ms。
 
 调试版通过 start_pet_demo({sessionId, events}) 和 stop_pet_demo({sessionId, taskId}) 验证本机流式交互。演示只返回固定标注文本，发布构建中的演示入口返回未配置状态。此阶段无远程模型请求。
+
+## Phase 07 模型请求
+
+ai_profile/save_ai_profile/remove_ai_profile/test_ai_profile 管理两组模型配置。读取配置只返回 hasKey。测试连接只读取服务的模型列表。prepare_ai 从当前阅读会话及 SQLCipher 资料库生成一次性发送预览。send_ai 必须传入该预览 ID，采用 Channel 返回 started、delta、usage、completed、cancelled 或 error。cancel_ai 按会话和请求 ID 中止连接。关闭阅读会回收预览、请求和近期对话。

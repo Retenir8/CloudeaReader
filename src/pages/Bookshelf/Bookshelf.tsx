@@ -12,6 +12,7 @@ import { Preview } from "../Reader/Preview";
 import { WordBook } from "../../features/reading-tools/WordBook";
 import type { Anchor } from "../../features/reading-tools/anchors";
 import { StoragePanel } from "../../StoragePanel";
+import { ModelSettings } from "../../features/companion/ModelSettings";
 import { errorMessage } from "../../services/ipc";
 
 type Modal =
@@ -409,6 +410,7 @@ export function Bookshelf({ diagnostics }: { diagnostics: () => void }) {
         {modal?.view === "settings" && (
           <>
             <StoragePanel />
+            <ModelSettings />
             <button onClick={diagnostics}>内核验证</button>
           </>
         )}

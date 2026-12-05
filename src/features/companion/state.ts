@@ -29,6 +29,7 @@ export function transition(state: PetState, action: PetAction): PetState {
       return action === "send" ? "thinking" : state;
     case "thinking":
       if (action === "delta") return "streaming";
+      if (action === "done") return "completed";
       if (action === "error") return "error";
       if (action === "cancel") return "idle";
       return state;

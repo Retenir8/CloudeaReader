@@ -6,6 +6,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import { createServer } from "node:http";
+import { once } from "node:events";
 const base = process.argv[2];
 if (!/^http:\/\/127\.0\.0\.1:\d+$/.test(base ?? ""))
   throw Error("Expected a loopback debug URL");
@@ -57,6 +59,16 @@ async function read(expression) {
     returnByValue: true,
   });
   if (result.exceptionDetails) throw Error(result.exceptionDetails.text);
+  return result.result.value;
+}
+async function ipc(command, args) {
+  const result = await send("Runtime.evaluate", {
+    expression: `window.__TAURI_INTERNALS__.invoke(${JSON.stringify(command)},${JSON.stringify(args)})`,
+    awaitPromise: true,
+    returnByValue: true,
+  });
+  if (result.exceptionDetails)
+    throw Error(command + ": " + result.exceptionDetails.text);
   return result.result.value;
 }
 try {
@@ -257,6 +269,88 @@ try {
     );
     await click("查看原版");
     await click("← 返回书架");
+    let calls = 0;
+    const model = createServer(async (req, res) => {
+      assert.equal(req.url, "/v1/chat/completions");
+      const chunks = [];
+      for await (const chunk of req) chunks.push(chunk);
+      const body = JSON.parse(Buffer.concat(chunks));
+      assert.equal(body.model, "cloudea-fixture");
+      assert.ok(body.messages[1].content.includes("Robustness"));
+      calls++;
+      res.writeHead(200, { "Content-Type": "text/event-stream" });
+      res.write(
+        'data: {"choices":[{"delta":{"content":"已验证 [S1] "}}]}\r\n\r\n',
+      );
+      await delay(150);
+      res.end(
+        'data: {"choices":[{"delta":{"content":"[S999]"}}],"usage":{"prompt_tokens":18,"completion_tokens":5}}\n\ndata: [DONE]\n\n',
+      );
+    });
+    try {
+      model.listen(0, "127.0.0.1");
+      await once(model, "listening");
+      await ipc("save_ai_profile", {
+        tier: "light",
+        profile: {
+          protocol: "ollama",
+          model: "cloudea-fixture",
+          enabledOffline: true,
+          baseUrl: `http://127.0.0.1:${model.address().port}/v1`,
+        },
+        key: null,
+      });
+      await click("打开原文", card);
+      await waitFor(() => read("document.body.innerText.includes('64 / 128')"));
+      await click("重排");
+      await waitFor(() =>
+        read(
+          "document.querySelector('[data-reflow-text]')?.textContent.startsWith('Robustness')",
+        ),
+      );
+      await read(`(()=>{
+        const p=document.querySelector('[data-reflow-text]');
+        const walker=document.createTreeWalker(p,NodeFilter.SHOW_TEXT);const text=walker.nextNode();
+        const r=document.createRange();r.setStart(text,0);r.setEnd(text,10);
+        const s=getSelection();s.removeAllRanges();s.addRange(r);
+        p.dispatchEvent(new PointerEvent('pointerup',{bubbles:true}));
+      })()`);
+      await click("问宠物");
+      await waitFor(() => read("!!document.querySelector('.ai-choices')"));
+      await read(`(()=>{
+        const select=document.querySelector('.ai-choices select');
+        select.value='explain';select.dispatchEvent(new Event('change',{bubbles:true}));
+      })()`);
+      await click("预览发送内容");
+      await waitFor(() =>
+        read(
+          "document.querySelector('.ai-preview pre')?.textContent.includes('Robustness')",
+        ),
+      );
+      assert.equal(calls, 0, "preview must never send requests");
+      await click("确认发送");
+      await waitFor(() =>
+        read(
+          "document.querySelector('.companion')?.dataset.petState==='completed'",
+        ),
+      );
+      assert.equal(calls, 1);
+      assert.equal(
+        await read("document.querySelector('.pet-answer').textContent"),
+        "已验证 [S1] ",
+      );
+      await click("原文 S1");
+      await waitFor(() =>
+        read("!!document.querySelector('.source-highlight span')"),
+      );
+      await click("← 返回书架");
+      console.log(
+        "BYOK loopback SSE, exact preview, offline allowance, validated citation and source jump passed",
+      );
+    } finally {
+      await ipc("remove_ai_profile", { tier: "light" });
+      model.close();
+    }
     await click("生词本");
     await waitFor(() =>
       read(

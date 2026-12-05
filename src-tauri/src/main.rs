@@ -1,4 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+#[path = "commands/ai.rs"]
+mod ai_commands;
+use ai_commands::*;
 #[path = "commands/annotation.rs"]
 mod annotation_commands;
 use annotation_commands::*;
@@ -119,6 +122,13 @@ fn main() {
             pet_demo_available,
             start_pet_demo,
             stop_pet_demo,
+            ai_profile,
+            save_ai_profile,
+            remove_ai_profile,
+            test_ai_profile,
+            prepare_ai,
+            send_ai,
+            cancel_ai,
             get_reading_progress,
             save_reading_progress,
             cancel_storage_check

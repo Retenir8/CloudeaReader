@@ -528,6 +528,7 @@ export function Preview({
       )}
       <Pet
         context={pet.context}
+        jump={jumpToAnchor}
         session={pet.session}
         feed={feed}
         hidden={petHidden}

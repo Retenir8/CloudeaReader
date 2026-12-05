@@ -16,13 +16,14 @@ use uuid::Uuid;
 #[derive(Default, Clone)]
 pub struct ReadingSessions(Arc<Mutex<Option<ReaderSession>>>);
 
-struct ReaderSession {
+pub(crate) struct ReaderSession {
     id: Uuid,
-    document: String,
-    context: Option<ReadingContext>,
+    pub(crate) document: String,
+    pub(crate) context: Option<ReadingContext>,
     updated_at: SystemTime,
     sequence: u32,
     demo: Option<Uuid>,
+    pub(crate) ai: crate::ai_commands::SessionAi,
 }
 impl ReadingSessions {
     fn begin(&self, document: Uuid) -> Result<String> {
@@ -34,6 +35,7 @@ impl ReadingSessions {
             updated_at: SystemTime::now(),
             sequence: 0,
             demo: None,
+            ai: Default::default(),
         });
         Ok(id.to_string())
     }
@@ -46,7 +48,7 @@ impl ReadingSessions {
         Ok(())
     }
 
-    fn access<T>(&self, id: Uuid, f: impl FnOnce(&mut ReaderSession) -> T) -> Result<T> {
+    pub(crate) fn access<T>(&self, id: Uuid, f: impl FnOnce(&mut ReaderSession) -> T) -> Result<T> {
         let mut active = self.0.lock().map_err(|_| BUSY)?;
         let session = active.as_mut().filter(|s| s.id == id).ok_or(INVALID)?;
         Ok(f(session))

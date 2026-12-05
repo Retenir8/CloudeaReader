@@ -569,3 +569,40 @@ dialog .actions {
   border: 1px solid #627b51;
   background: #769b6260;
 }
+
+.ai-choices {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 7px;
+  margin: 6px 0;
+  padding: 8px;
+  border: 1px solid #a59c85;
+  border-radius: 8px;
+}
+.ai-choices select {
+  max-width: 100%;
+  font: inherit;
+}
+.ai-preview pre {
+  max-height: 20vh;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  border: 1px solid #a59c85;
+  border-radius: 6px;
+  padding: 7px;
+  font: inherit;
+}
+.ai-address,
+.pet-answer {
+  overflow-wrap: anywhere;
+}
+.pet-answer {
+  white-space: pre-wrap;
+}
+.model-settings {
+  margin: 12px 0;
+}
+.model-settings summary {
+  cursor: pointer;
+}

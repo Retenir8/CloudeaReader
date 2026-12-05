@@ -4,8 +4,16 @@ import { errorMessage } from "../../services/ipc";
 import type { Anchor, SelectedText } from "../reading-tools/anchors";
 import type { ReadingContext } from "./useReadingContext";
 import { transition } from "./state";
+import type { Action, AiEvent, Citation, Preview, Scope, Sentence } from "./ai";
+import type { Tier } from "./ModelSettings";
 
 type DemoEvent = { type: "delta"; text: string } | { type: "done" };
+type Running = {
+  task?: string;
+  session: string;
+  cancelled: boolean;
+  remote?: boolean;
+};
 export type Feed = { text: SelectedText; anchor: Anchor | null; token: number };
 
 export function Pet({
@@ -15,6 +23,7 @@ export function Pet({
   hidden,
   setHidden,
   removeFeed,
+  jump,
 }: {
   context?: ReadingContext;
   feed?: Feed;
@@ -22,6 +31,7 @@ export function Pet({
   hidden: boolean;
   setHidden: (hidden: boolean) => void;
   removeFeed: () => void;
+  jump: (anchor: Anchor) => void;
 }) {
   const [state, dispatch] = useReducer(transition, "idle");
   const [demo, setDemo] = useState(false);
@@ -29,11 +39,19 @@ export function Pet({
   const [answer, setAnswer] = useState("");
   const [error, setError] = useState("");
   const [attached, setAttached] = useState<Feed>();
-  const running = useRef<{
-    task?: string;
-    session: string;
-    cancelled: boolean;
-  } | null>(null);
+  const [action, setAction] = useState<Action>("ask");
+  const [scope, setScope] = useState<Scope>("viewport");
+  const [tier, setTier] = useState<Tier | "auto">("auto");
+  const [history, setHistory] = useState(false);
+  const [configured, setConfigured] = useState(false);
+  const [preview, setPreview] = useState<Preview>();
+  const [preparing, setPreparing] = useState(false);
+  const [citations, setCitations] = useState<Citation[]>([]);
+  const [analysis, setAnalysis] = useState<Sentence | null>(null);
+  const [missing, setMissing] = useState(false);
+  const [usage, setUsage] = useState("");
+  const previewRequest = useRef(0);
+  const running = useRef<Running | null>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const expanded = !hidden && state !== "idle" && state !== "sleeping";
   const streaming = state === "thinking" || state === "streaming";
@@ -43,13 +61,16 @@ export function Pet({
     running.current = null;
     job.cancelled = true;
     if (job.task)
-      void invoke("stop_pet_demo", {
+      void invoke(job.remote ? "cancel_ai" : "stop_pet_demo", {
         sessionId: job.session,
-        taskId: job.task,
+        [job.remote ? "requestId" : "taskId"]: job.task,
       }).catch(() => {});
   }
   function close() {
     stop();
+    previewRequest.current++;
+    setPreparing(false);
+    setPreview(undefined);
     dispatch("close");
   }
   useEffect(() => {
@@ -57,6 +78,13 @@ export function Pet({
     void invoke<boolean>("pet_demo_available")
       .then((allowed) => {
         if (active) setDemo(allowed);
+      })
+      .catch(() => {});
+    void Promise.all(
+      ["light", "deep"].map((tier) => invoke("ai_profile", { tier })),
+    )
+      .then((profiles) => {
+        if (active) setConfigured(profiles.some(Boolean));
       })
       .catch(() => {});
     return () => {
@@ -68,6 +96,8 @@ export function Pet({
     if (!feed) return;
     stop();
     setAttached(feed);
+    setScope("selection");
+    setPreview(undefined);
     setAnswer("");
     setError("");
     dispatch("open");
@@ -152,6 +182,95 @@ export function Pet({
       }
     }
   }
+  async function prepare() {
+    if (!session || preparing) return;
+    if (attached && !attached.anchor) {
+      setError("无法定位选区，请重新选择原文");
+      return;
+    }
+    const request = ++previewRequest.current;
+    setPreparing(true);
+    setError("");
+    try {
+      const plan = await invoke<Preview>("prepare_ai", {
+        sessionId: session,
+        request: {
+          question,
+          action,
+          scope,
+          tier: tier === "auto" ? null : tier,
+          selection: attached?.anchor,
+          includeHistory: history,
+        },
+      });
+      if (request === previewRequest.current) setPreview(plan);
+    } catch (error) {
+      if (request === previewRequest.current) setError(errorMessage(error));
+    } finally {
+      if (request === previewRequest.current) setPreparing(false);
+    }
+  }
+  async function send() {
+    if (!session || !preview || running.current) return;
+    const job: Running = {
+      cancelled: false,
+      session,
+      remote: true,
+    };
+    running.current = job;
+    setAnswer("");
+    setAnalysis(null);
+    setCitations([]);
+    setMissing(false);
+    setUsage("");
+    setError("");
+    setPreview(undefined);
+    if (state !== "listening") dispatch("open");
+    dispatch("send");
+    const events = new Channel<AiEvent>();
+    events.onmessage = (event) => {
+      if (running.current !== job) return;
+      if (event.type === "delta") {
+        dispatch("delta");
+        setAnswer((text) => text + event.text);
+      }
+      if (event.type === "usage")
+        setUsage(
+          `输入 ${event.inputTokens} · 输出 ${event.outputTokens} Token`,
+        );
+      if (event.type === "completed") {
+        running.current = null;
+        setAnswer(event.answer);
+        setCitations(event.citations);
+        setAnalysis(event.analysis);
+        setMissing(event.missing);
+        dispatch("done");
+      }
+      if (event.type === "cancelled" || event.type === "error") {
+        running.current = null;
+        if (event.type === "error") setError(event.error.message);
+        dispatch(event.type === "error" ? "error" : "cancel");
+      }
+    };
+    try {
+      job.task = await invoke<string>("send_ai", {
+        sessionId: session,
+        previewId: preview.id,
+        events,
+      });
+      if (job.cancelled)
+        void invoke("cancel_ai", {
+          sessionId: session,
+          requestId: job.task,
+        }).catch(() => {});
+    } catch (error) {
+      if (running.current === job) {
+        running.current = null;
+        setError(errorMessage(error));
+        dispatch("error");
+      }
+    }
+  }
   if (hidden) return null;
   const page = attached?.text.pageIndex ?? context?.pageIndex;
   return (
@@ -186,6 +305,8 @@ export function Pet({
               <button
                 onClick={() => {
                   setAttached(undefined);
+                  setScope("viewport");
+                  setPreview(undefined);
                   removeFeed();
                 }}
               >
@@ -199,17 +320,121 @@ export function Pet({
               ref={input}
               value={question}
               maxLength={2000}
-              onChange={(event) => setQuestion(event.target.value)}
+              disabled={streaming}
+              onChange={(event) => {
+                setQuestion(event.target.value);
+                setPreview(undefined);
+              }}
               rows={2}
               placeholder="输入问题"
             />
           </label>
-          {state === "thinking" && <p role="status">等待演示回复…</p>}
+          {configured && (
+            <fieldset className="ai-choices" disabled={streaming}>
+              <label>
+                任务
+                <select
+                  value={action}
+                  onChange={(e) => {
+                    setAction(e.target.value as Action);
+                    setPreview(undefined);
+                  }}
+                >
+                  <option value="ask">文献问答</option>
+                  <option value="explain">术语释义</option>
+                  <option value="translate">翻译</option>
+                  <option value="analyze">句法拆解</option>
+                </select>
+              </label>
+              <label>
+                模型
+                <select
+                  value={tier}
+                  onChange={(e) => {
+                    setTier(e.target.value as typeof tier);
+                    setPreview(undefined);
+                  }}
+                >
+                  <option value="auto">按任务选择</option>
+                  <option value="light">轻量</option>
+                  <option value="deep">深度</option>
+                </select>
+              </label>
+              <label>
+                发送范围
+                <select
+                  value={scope}
+                  onChange={(e) => {
+                    setScope(e.target.value as Scope);
+                    setPreview(undefined);
+                  }}
+                >
+                  {attached && <option value="selection">仅选区</option>}
+                  <option value="viewport">选区和可见段落</option>
+                  <option value="nearby">加相邻段落与引用</option>
+                </select>
+              </label>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={history}
+                  onChange={(e) => {
+                    setHistory(e.target.checked);
+                    setPreview(undefined);
+                  }}
+                />
+                附带近期对话
+              </label>
+            </fieldset>
+          )}
+          {preview && (
+            <section className="ai-preview" aria-label="发送内容预览">
+              <strong>{preview.model}</strong>
+              <p className="ai-address">{preview.endpoint}</p>
+              <pre>{preview.system + "\n\n" + preview.prompt}</pre>
+              <small>输出上限 {preview.maxOutput} Token</small>
+              <div className="actions">
+                <button onClick={() => void send()}>确认发送</button>
+                <button onClick={() => setPreview(undefined)}>取消预览</button>
+              </div>
+            </section>
+          )}
+          {state === "thinking" && <p role="status">等待回复…</p>}
           {answer && (
             <p className="pet-answer" aria-live="polite">
               {answer}
             </p>
           )}
+          {analysis && (
+            <section className="ai-analysis">
+              <blockquote>{analysis.originalSentence}</blockquote>
+              <p>{analysis.translation}</p>
+              <p>{analysis.mainStructure}</p>
+              <p>{analysis.explanation}</p>
+              <ul>
+                {analysis.components.map((item, i) => (
+                  <li key={i}>
+                    <strong>{item.text}</strong> · {item.role} ·{" "}
+                    {item.explanation}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+          {!!citations.length && (
+            <div className="actions">
+              {citations.map((citation) => (
+                <button
+                  key={citation.label}
+                  onClick={() => jump(citation.anchor)}
+                >
+                  原文 {citation.label}
+                </button>
+              ))}
+            </div>
+          )}
+          {missing && <p>部分引用无法定位。</p>}
+          {usage && <small>{usage}</small>}
           {error && <p role="alert">{error}</p>}
           <footer className="actions">
             {streaming ? (
@@ -221,6 +446,19 @@ export function Pet({
               >
                 停止
               </button>
+            ) : configured ? (
+              !preview && (
+                <button
+                  disabled={
+                    preparing ||
+                    !session ||
+                    (action === "ask" && !question.trim())
+                  }
+                  onClick={() => void prepare()}
+                >
+                  {preparing ? "正在准备…" : "预览发送内容"}
+                </button>
+              )
             ) : (
               demo && (
                 <button
@@ -239,7 +477,7 @@ export function Pet({
                 </button>
               )
             )}
-            <small>AI 模型尚未连接</small>
+            {!configured && <small>请在书架设置中配置 AI 模型</small>}
           </footer>
         </section>
       )}

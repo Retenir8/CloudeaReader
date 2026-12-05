@@ -6,6 +6,7 @@ mod keys;
 pub mod library;
 pub mod reading;
 pub mod references;
+mod settings;
 pub mod vocabulary;
 pub use blob::Blobs;
 pub use database::Repository;
