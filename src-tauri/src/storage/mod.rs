@@ -1,4 +1,5 @@
 mod blob;
+pub mod context;
 mod database;
 pub mod ir;
 mod keys;

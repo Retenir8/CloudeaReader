@@ -58,3 +58,9 @@ start_parse({id, events}) 返回可取消的任务 ID。Channel 报告 progress�
 ## Phase 05 查词和引用
 
 lookup_word({text}) 返回词目、音标和释义。bookmark_word({id, selection}) 从重排码点范围或原版页内矩形生成 SourceAnchor，保存收藏与来源。list_words()、edit_word({id, details})、delete_word({id}) 管理生词。get_reference_mentions({id, page}) 返回带 UTF-16 显示偏移的引用，get_reference_target({id, key}) 仅返回文档内唯一的目标。所有接口在本机处理。
+
+## Phase 06 伴读宠物与阅读上下文
+
+begin_reader_session({id}) 返回文献独立的会话 ID。sync_reader_context({sessionId, viewport, sequence}) 在 Rust 内存中保存最新上下文，包括视图、可见区域、文本块、章节和选区锚点。原版视图按 PDF 坐标与 IR 行相交，重排按可见块 ID 查找。关闭阅读时调用 end_reader_session({sessionId})。较旧会话无法写入或清理新会话。视口更新在前端防抖 250 ms。
+
+调试版通过 start_pet_demo({sessionId, events}) 和 stop_pet_demo({sessionId, taskId}) 验证本机流式交互。演示只返回固定标注文本，发布构建中的演示入口返回未配置状态。此阶段无远程模型请求。

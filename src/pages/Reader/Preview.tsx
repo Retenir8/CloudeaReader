@@ -13,6 +13,7 @@ import {
   type Anchor,
   type Capture,
   type Rect,
+  type SelectedText,
 } from "../../features/reading-tools/anchors";
 import { SelectionTools } from "../../features/reading-tools/SelectionTools";
 import {
@@ -22,6 +23,9 @@ import {
   useReferencePreview,
 } from "../../features/reading-tools/references";
 import { useDocumentIndex } from "../../features/reading-tools/useDocumentIndex";
+import { Pet, type Feed } from "../../features/companion/Pet";
+import { FrameSelection } from "../../features/companion/FrameSelection";
+import { useReadingContext } from "../../features/companion/useReadingContext";
 type Theme = "paper" | "green" | "dark";
 type Position = {
   pageIndex: number;
@@ -48,6 +52,11 @@ export function Preview({
     regions: Rect[];
   }>();
   const [toolError, setToolError] = useState("");
+  const [petHidden, setPetHidden] = useState(false);
+  const [framing, setFraming] = useState(false);
+  const [feed, setFeed] = useState<Feed>();
+  const feedNumber = useRef(0);
+  const [indexRequested, setIndexRequested] = useState(false);
   const reference = useReferencePreview();
   const exitReflow = useRef<(() => void) | null>(null);
   function toggleReflow() {
@@ -84,6 +93,17 @@ export function Preview({
   function readSelection() {
     if (root.current) setSelection(captureSelection(root.current));
   }
+  async function askPet(text: SelectedText) {
+    const token = ++feedNumber.current;
+    window.getSelection()?.removeAllRanges();
+    setSelection(null);
+    setPetHidden(false);
+    const anchor = await invoke<Anchor>("selection_anchor", {
+      id: paper.id,
+      selection: text,
+    }).catch(() => null);
+    if (token === feedNumber.current) setFeed({ text, anchor, token });
+  }
   const host = useRef<HTMLDivElement>(null),
     viewer = useRef<PDFViewer | null>(null);
   const latest = useRef<Position | null>(null),
@@ -94,8 +114,16 @@ export function Preview({
     [error, setError] = useState(""),
     [bar, setBar] = useState(true),
     [menu, setMenu] = useState(false);
-  const index = useDocumentIndex(paper.id);
+  const index = useDocumentIndex(paper.id, indexRequested || reflow);
   const mentions = useMentions(paper.id, page - 1, index.ready);
+  const pet = useReadingContext({
+    id: paper.id,
+    root,
+    page,
+    reflow,
+    indexed: index.ready,
+    selectedAnchor: feed?.anchor ?? null,
+  });
   useEffect(() => {
     if (!highlight || !host.current) return;
     const node = host.current.querySelector<HTMLElement>(
@@ -225,6 +253,9 @@ export function Preview({
       bus.on("pagechanging", (e: { pageNumber: number }) =>
         setPage(e.pageNumber),
       );
+      bus.on("textlayerrendered", () => setIndexRequested(true), {
+        once: true,
+      });
       bus.on(
         "updateviewarea",
         (e: {
@@ -266,6 +297,7 @@ export function Preview({
         void full();
       } else if (e.key === "Escape") {
         setMenu(false);
+        setFraming(false);
         void getCurrentWindow()
           .setFullscreen(false)
           .catch(() => {});
@@ -278,6 +310,7 @@ export function Preview({
           case "r":
             if (e.shiftKey) {
               e.preventDefault();
+              setFraming(false);
               toggleReflow();
             }
             break;
@@ -303,11 +336,14 @@ export function Preview({
   return (
     <main
       ref={root}
-      className={"reading theme-" + theme}
+      className={"reading theme-" + theme + (petHidden ? "" : " pet-visible")}
       onPointerMove={wake}
       onFocus={wake}
       onPointerUp={(event) => {
-        if (!(event.target as HTMLElement).closest(".reading-popover"))
+        if (!(
+          event.target instanceof Element &&
+          event.target.closest(".reading-popover,.companion")
+        ))
           readSelection();
       }}
       onKeyUp={(event) => {
@@ -381,7 +417,13 @@ export function Preview({
       )}
       <header className={"reading-toolbar " + (bar || menu ? "shown" : "")}>
         <button onClick={back}>← 返回书架</button>
-        <button disabled={!pages} onClick={toggleReflow}>
+        <button
+          disabled={!pages}
+          onClick={() => {
+            setFraming(false);
+            toggleReflow();
+          }}
+        >
           {reflow ? "原版" : "重排"}
         </button>
         <span>{pages ? page + " / " + pages : "正在打开…"}</span>
@@ -395,6 +437,19 @@ export function Preview({
             <button onClick={() => zoom(1.25)}>放大</button>
             <button onClick={fit}>适应宽度</button>
             <button onClick={full}>全屏</button>
+            {!reflow && (
+              <button
+                onClick={() => {
+                  window.getSelection()?.removeAllRanges();
+                  setToolError("");
+                  setSelection(null);
+                  setMenu(false);
+                  setFraming(true);
+                }}
+              >
+                框选文字
+              </button>
+            )}
             <label>
               跳页{" "}
               <input
@@ -423,14 +478,29 @@ export function Preview({
                 <option value="dark">深色</option>
               </select>
             </label>
+            {petHidden && (
+              <button onClick={() => setPetHidden(false)}>显示伴读宠物</button>
+            )}
           </div>
         </section>
+      )}
+      {framing && (
+        <FrameSelection
+          cancel={() => setFraming(false)}
+          complete={(capture) => {
+            setFraming(false);
+            setSelection(capture);
+            if (!capture)
+              setToolError("这个区域没有可选文字，请在有文字的页面重试");
+          }}
+        />
       )}
       {selection && (
         <SelectionTools
           key={JSON.stringify(selection.text)}
           id={paper.id}
           selected={selection}
+          ask={(text) => void askPet(text)}
           close={() => {
             window.getSelection()?.removeAllRanges();
             setSelection(null);
@@ -456,6 +526,17 @@ export function Preview({
           {toolError}
         </output>
       )}
+      <Pet
+        context={pet.context}
+        session={pet.session}
+        feed={feed}
+        hidden={petHidden}
+        setHidden={setPetHidden}
+        removeFeed={() => {
+          ++feedNumber.current;
+          setFeed(undefined);
+        }}
+      />
       {error && (
         <aside className="reader-error" role="alert">
           {error} <button onClick={back}>返回书架</button>

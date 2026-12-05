@@ -24,3 +24,5 @@
 2026-12-05 已完成 Phase 02 书架主流程验证，进入 Phase 03 阅读器。实际覆盖范围见 PROGRESS.md。
 
 Phase 03 的 Windows 调试版已通过长文献桌面回归。当前 Phase 04 为 PARTIAL，质量指标详见 PROGRESS.md。按产品范围更新，本次 v1.0 暂缓 Phase 08。
+
+按用户调整的执行顺序，Phase 05 离线阅读工具和 Phase 06 伴读宠物已接入 Windows 调试版并通过各自主流程回归。Phase 04 精度门槛仍待验收。真实模型接入归属 Phase 07。

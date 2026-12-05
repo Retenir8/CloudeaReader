@@ -15,6 +15,9 @@ mod probes;
 #[path = "library/remote.rs"]
 mod remote;
 use library_commands::*;
+#[path = "commands/pet.rs"]
+mod pet_commands;
+use pet_commands::*;
 #[path = "commands/store.rs"]
 mod store_commands;
 use serde::Serialize;
@@ -71,13 +74,19 @@ fn main() {
     }
     tauri::Builder::default()
         .manage(Files::default())
+        .manage(ReadingSessions::default())
         .on_window_event(|w, e| {
             if let tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) = e {
                 dropped(w, paths)
             }
         })
         .setup(|app| {
-            app.manage(AppState::new(app.path().app_local_data_dir()?));
+            let root = app.path().app_local_data_dir()?;
+            #[cfg(debug_assertions)]
+            let root = std::env::var_os("CLOUDEA_SMOKE_STORAGE")
+                .map(std::path::PathBuf::from)
+                .unwrap_or(root);
+            app.manage(AppState::new(root));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -104,6 +113,12 @@ fn main() {
             delete_word,
             get_reference_mentions,
             get_reference_target,
+            begin_reader_session,
+            end_reader_session,
+            sync_reader_context,
+            pet_demo_available,
+            start_pet_demo,
+            stop_pet_demo,
             get_reading_progress,
             save_reading_progress,
             cancel_storage_check

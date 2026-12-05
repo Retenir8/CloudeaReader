@@ -7,10 +7,11 @@ type IndexEvent =
   | { type: "ready" }
   | { type: "failed"; error: { message: string } };
 
-export function useDocumentIndex(id: string) {
+export function useDocumentIndex(id: string, enabled: boolean) {
   const [ready, setReady] = useState(false);
   const [message, setMessage] = useState("正在准备文献索引…");
   useEffect(() => {
+    if (!enabled) return;
     let live = true;
     let done = false;
     let task: string | undefined;
@@ -41,6 +42,6 @@ export function useDocumentIndex(id: string) {
       live = false;
       cancel();
     };
-  }, [id]);
+  }, [id, enabled]);
   return { ready, message };
 }

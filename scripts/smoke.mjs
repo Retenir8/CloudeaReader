@@ -40,12 +40,14 @@ ws.onmessage = ({ data }) => {
   const cb = pending.get(msg.id);
   if (cb) {
     pending.delete(msg.id);
-    msg.error ? cb.reject(Error(msg.error.message)) : cb.resolve(msg.result);
+    msg.error
+      ? cb.reject(Error(cb.method + ": " + msg.error.message))
+      : cb.resolve(msg.result);
   }
 };
 function send(method, params) {
   return new Promise((resolve, reject) => {
-    pending.set(++id, { resolve, reject });
+    pending.set(++id, { resolve, reject, method });
     ws.send(JSON.stringify({ id, method, params }));
   });
 }
@@ -99,6 +101,58 @@ try {
     console.log(
       "10 MiB / 128 pages, first text layer (ms):",
       Math.round(performance.now() - started),
+    );
+    assert.equal(
+      await read("document.querySelector('.companion').dataset.petState"),
+      "idle",
+    );
+    assert.ok(await read("!document.querySelector('.pet-bubble')"));
+    await waitFor(() =>
+      read(
+        "Number(document.querySelector('.companion').dataset.viewportBlocks)>0",
+      ),
+    );
+    await send("Emulation.setEmulatedMedia", {
+      features: [{ name: "prefers-reduced-motion", value: "reduce" }],
+    });
+    assert.equal(
+      await read(
+        "getComputedStyle(document.querySelector('.pet-body svg')).animationName",
+      ),
+      "none",
+    );
+    await send("Emulation.setEmulatedMedia", { features: [] });
+    await click("阅读设置");
+    await click("框选文字");
+    const box = await read(`(()=>{
+      const layer=document.querySelector('.page[data-page-number="1"] .textLayer');
+      const span=[...layer.querySelectorAll('span')].find(node=>node.firstChild?.nodeType===3 && node.textContent.startsWith('Reading'));
+      const run=document.createRange();run.setStart(span.firstChild,0);run.setEnd(span.firstChild,7);
+      const r=run.getBoundingClientRect();return [r.left-3,r.top-3,r.right+3,r.bottom+3];
+    })()`);
+    for (const [type, x, y, buttons] of [
+      ["mousePressed", box[0], box[1], 1],
+      ["mouseMoved", box[2], box[3], 1],
+      ["mouseReleased", box[2], box[3], 0],
+    ]) {
+      await send("Input.dispatchMouseEvent", {
+        type,
+        x,
+        y,
+        button: "left",
+        buttons,
+        clickCount: 1,
+      });
+    }
+    await click("问宠物");
+    await waitFor(() =>
+      read(
+        "document.querySelector('.pet-attachment blockquote')?.textContent==='Reading'",
+      ),
+    );
+    await click("移除选区");
+    await read(
+      "document.querySelector('.pet-bubble button[aria-label]').click()",
     );
     await read(
       "document.querySelector('.pdfViewer .page[data-page-number=\"64\"]').scrollIntoView()",
@@ -162,8 +216,44 @@ try {
         "document.querySelector('.selection-tools [role=status]')?.textContent==='已收藏'",
       ),
     );
+    await click("问宠物");
+    await waitFor(() =>
+      read(
+        "document.querySelector('.pet-attachment blockquote')?.textContent==='Robustness'",
+      ),
+    );
+    assert.ok(
+      await read(
+        "document.querySelector('.pet-location').textContent.includes('64')",
+      ),
+    );
+    await click("演示回复");
+    await waitFor(() =>
+      read(
+        "document.querySelector('.companion').dataset.petState==='streaming'",
+      ),
+    );
+    await click("停止");
+    await waitFor(() =>
+      read(
+        "document.querySelector('.companion').dataset.petState==='completed'",
+      ),
+    );
+    await click("继续提问");
+    await click("演示回复");
+    await waitFor(() =>
+      read(
+        "document.querySelector('.pet-answer')?.textContent.includes('配置模型后') && document.querySelector('.companion').dataset.petState==='completed'",
+      ),
+    );
+    await click("隐藏", "document.querySelector('.pet-bubble')");
+    await waitFor(() => read("!document.querySelector('.pet-body')"));
     await read(
-      "document.querySelector('.selection-tools button[aria-label]').click()",
+      "window.dispatchEvent(new KeyboardEvent('keydown',{key:'j', ctrlKey:true, bubbles:true, cancelable:true}))",
+    );
+    await waitFor(() => read("!!document.querySelector('.pet-bubble')"));
+    await read(
+      "document.querySelector('.pet-bubble button[aria-label]').click()",
     );
     await click("查看原版");
     await click("← 返回书架");
@@ -195,6 +285,12 @@ try {
     await click("← 返回书架");
     await click("打开原文", card);
     await waitFor(() => read("document.body.innerText.includes('64 / 128')"));
+    await read("document.querySelector('.pet-body').click()");
+    await waitFor(() => read("!!document.querySelector('.pet-bubble')"));
+    assert.ok(await read("!document.querySelector('.pet-attachment')"));
+    console.log(
+      "Silent companion, viewport context, PDF frame selection, reflow feed, streaming/cancel, reduced motion and session reset passed",
+    );
     await click("← 返回书架");
     await click("删除", card);
     await read("document.querySelector('dialog input[type=checkbox]').click()");
