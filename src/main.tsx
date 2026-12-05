@@ -13,15 +13,19 @@ const checks: [Probe, string][] = [
 ];
 function App() {
   const [diagnostics, setDiagnostics] = useState(false);
+  const [debug, setDebug] = useState(false);
   const [status, setStatus] = useState("正在连接"),
     [busy, setBusy] = useState(false),
     [log, setLog] = useState<string[]>([]);
   useEffect(() => {
-    if (isTauri())
+    if (isTauri()) {
+      void invoke<boolean>("app_is_debug")
+        .then(setDebug)
+        .catch(() => {});
       invoke<string>("get_app_status")
         .then((s) => setStatus(s + " 桌面内核已连接"))
         .catch((e) => setStatus(errorMessage(e)));
-    else setStatus("浏览器预览 · 原生验证需要桌面窗口");
+    } else setStatus("浏览器预览 · 原生验证需要桌面窗口");
   }, []);
   async function check(kind: Probe) {
     setBusy(true);
@@ -36,7 +40,9 @@ function App() {
     }
   }
   if (!diagnostics)
-    return <Bookshelf diagnostics={() => setDiagnostics(true)} />;
+    return (
+      <Bookshelf diagnostics={debug ? () => setDiagnostics(true) : undefined} />
+    );
   return (
     <main className="mx-auto">
       <header>

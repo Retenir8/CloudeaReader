@@ -72,3 +72,7 @@ ai_profile/save_ai_profile/remove_ai_profile/test_ai_profile 管理两组模型�
 ## Phase 09 阅读统计
 
 reading_tick({sessionId, page, visible, idleMs}) 由阅读页定期调用，Rust 复核对应原生窗口的焦点与会话，通过单调时钟计算有效时长。reading_statistics() 返回累计和最近 84 天记录。reading_detail({id}) 返回章节进度和难度。set_reading_idle({seconds}) 修改空闲阈值。
+
+## Phase 10 授权与备份
+
+license_status 返回设备哈希、有效状态、权限与到期时间。install_license({file}) 接收授权信封，验签成功后写入加密设置。export_backup 和 import_backup 接收备份口令，由 Rust 打开原生文件选择器。恢复成功后前端重新打开活动资料库。

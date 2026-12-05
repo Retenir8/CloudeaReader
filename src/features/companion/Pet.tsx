@@ -75,7 +75,7 @@ export function Pet({
   }
   useEffect(() => {
     let active = true;
-    void invoke<boolean>("pet_demo_available")
+    void invoke<boolean>("app_is_debug")
       .then((allowed) => {
         if (active) setDemo(allowed);
       })

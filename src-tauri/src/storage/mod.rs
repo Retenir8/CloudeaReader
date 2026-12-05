@@ -53,6 +53,8 @@ pub struct Store {
     pub repository: Repository,
     pub blobs: Blobs,
     log: PathBuf,
+    root: PathBuf,
+    root_key: keys::Key,
     _lock: File,
 }
 impl Store {
@@ -88,6 +90,8 @@ impl Store {
             repository,
             blobs,
             log: logs.join("app.log"),
+            root: root.to_path_buf(),
+            root_key: key,
             _lock: lock,
         };
         store.collect_pending()?;
@@ -111,5 +115,6 @@ pub enum Audit {
     Opened,
     Checked,
 }
+pub mod backup;
 #[cfg(test)]
 mod tests;

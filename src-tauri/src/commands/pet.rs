@@ -1,16 +1,18 @@
 use crate::store_commands::AppState;
 use cloudea_reader::storage::{
     context::{ReadingContext, Viewport},
-    fault,
     library::INVALID,
     Result, BUSY, IO,
 };
+#[cfg(debug_assertions)]
 use serde::Serialize;
 use std::{
     sync::{Arc, Mutex},
-    time::{Duration, SystemTime},
+    time::SystemTime,
 };
-use tauri::{ipc::Channel, State};
+#[cfg(debug_assertions)]
+use tauri::ipc::Channel;
+use tauri::State;
 use uuid::Uuid;
 
 #[derive(Default, Clone)]
@@ -22,6 +24,7 @@ pub(crate) struct ReaderSession {
     pub(crate) context: Option<ReadingContext>,
     updated_at: SystemTime,
     sequence: u32,
+    #[cfg(debug_assertions)]
     demo: Option<Uuid>,
     pub(crate) ai: crate::ai_commands::SessionAi,
     pub(crate) clock: cloudea_reader::storage::statistics::Clock,
@@ -35,6 +38,7 @@ impl ReadingSessions {
             context: None,
             updated_at: SystemTime::now(),
             sequence: 0,
+            #[cfg(debug_assertions)]
             demo: None,
             ai: Default::default(),
             clock: Default::default(),
@@ -96,6 +100,7 @@ pub async fn sync_reader_context(
     .map_err(|_| IO)?
 }
 
+#[cfg(debug_assertions)]
 #[derive(Clone, Serialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum DemoEvent {
@@ -103,20 +108,13 @@ pub enum DemoEvent {
     Done,
 }
 
-#[tauri::command]
-pub fn pet_demo_available() -> bool {
-    cfg!(debug_assertions)
-}
-
+#[cfg(debug_assertions)]
 #[tauri::command]
 pub fn start_pet_demo(
     sessions: State<'_, ReadingSessions>,
     session_id: String,
     events: Channel<DemoEvent>,
 ) -> Result<String> {
-    if !pet_demo_available() {
-        return Err(fault("PET_UNCONFIGURED", "尚未配置 AI 模型"));
-    }
     let session_id = Uuid::parse_str(&session_id).map_err(|_| INVALID)?;
     let task = Uuid::new_v4();
     sessions.access(session_id, |session| session.demo = Some(task))?;
@@ -127,7 +125,7 @@ pub fn start_pet_demo(
             "气泡正在逐段显示文本。",
             "配置模型后即可发送实际问题。",
         ] {
-            std::thread::sleep(Duration::from_millis(300));
+            std::thread::sleep(std::time::Duration::from_millis(300));
             if !sessions
                 .access(session_id, |s| s.demo == Some(task))
                 .unwrap_or(false)
@@ -152,6 +150,7 @@ pub fn start_pet_demo(
     Ok(task.to_string())
 }
 
+#[cfg(debug_assertions)]
 #[tauri::command]
 pub fn stop_pet_demo(
     sessions: State<'_, ReadingSessions>,

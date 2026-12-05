@@ -648,3 +648,13 @@ dialog .actions {
   overflow: auto;
   padding-bottom: 8px;
 }
+
+.security-settings {
+  margin: 12px 0;
+}
+.security-settings summary {
+  cursor: pointer;
+}
+.security-settings label {
+  display: block;
+}

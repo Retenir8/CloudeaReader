@@ -15,28 +15,11 @@ impl NetworkMode {
         matches!((self, origin), (Self::OnDemand, RequestOrigin::UserAction))
     }
 }
-pub trait LicenseCheck {
-    fn licensed(&self) -> bool;
-}
-pub struct LocalLicense;
-impl LicenseCheck for LocalLicense {
-    fn licensed(&self) -> bool {
-        false
-    }
-}
 #[cfg(test)]
 mod tests {
     use super::*;
-    struct TestLicense;
-    impl LicenseCheck for TestLicense {
-        fn licensed(&self) -> bool {
-            true
-        }
-    }
     #[test]
     fn policies_fail_closed() {
-        assert!(!LocalLicense.licensed());
-        assert!(TestLicense.licensed());
         for mode in [NetworkMode::Offline, NetworkMode::OnDemand] {
             assert!(!mode.allows(RequestOrigin::Background))
         }

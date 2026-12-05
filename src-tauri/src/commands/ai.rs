@@ -123,6 +123,9 @@ pub async fn test_ai_profile(state: State<'_, AppState>, tier: Tier) -> Result<(
                 .setting(tier.setting())?
                 .ok_or(config::UNCONFIGURED)?;
             config.profile.allowed(s.repository.network_mode()?)?;
+            if config.profile.protocol != Protocol::Ollama {
+                s.require_remote_license()?;
+            }
             let key = config
                 .credential
                 .as_deref()
@@ -271,6 +274,9 @@ pub async fn send_ai(
                         return Err(PREVIEW);
                     }
                     cfg.profile.allowed(s.repository.network_mode()?)?;
+                    if cfg.profile.protocol != Protocol::Ollama {
+                        s.require_remote_license()?;
+                    }
                     cfg.credential
                         .as_deref()
                         .map(config::read_credential)

@@ -124,6 +124,9 @@ pub fn prepare(
         .setting(tier.setting())?
         .ok_or(config::UNCONFIGURED)?;
     config.profile.allowed(store.repository.network_mode()?)?;
+    if config.profile.protocol != config::Protocol::Ollama {
+        store.require_remote_license()?;
+    }
     if config.profile.protocol != config::Protocol::Ollama && config.credential.is_none() {
         return Err(config::UNCONFIGURED);
     }

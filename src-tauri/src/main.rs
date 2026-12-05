@@ -14,6 +14,10 @@ mod library_commands;
 #[path = "library/pdf.rs"]
 mod pdf;
 use index_commands::*;
+#[path = "commands/license.rs"]
+mod license_commands;
+use license_commands::*;
+#[cfg(debug_assertions)]
 mod probes;
 #[path = "library/remote.rs"]
 mod remote;
@@ -26,10 +30,14 @@ mod statistics_commands;
 use statistics_commands::*;
 #[path = "commands/store.rs"]
 mod store_commands;
+#[cfg(debug_assertions)]
 use serde::Serialize;
 use store_commands::*;
-use tauri::{ipc::Channel, Manager};
+#[cfg(debug_assertions)]
+use tauri::ipc::Channel;
+use tauri::Manager;
 
+#[cfg(debug_assertions)]
 #[derive(Debug, Serialize)]
 struct AppError {
     code: &'static str,
@@ -42,6 +50,12 @@ fn get_app_status() -> &'static str {
     "CloudeaReader"
 }
 
+#[tauri::command]
+fn app_is_debug() -> bool {
+    cfg!(debug_assertions)
+}
+
+#[cfg(debug_assertions)]
 #[tauri::command]
 async fn run_probe(
     app: tauri::AppHandle,
@@ -97,6 +111,8 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             get_app_status,
+            app_is_debug,
+            #[cfg(debug_assertions)]
             run_probe,
             get_storage_status,
             set_network_mode,
@@ -122,8 +138,9 @@ fn main() {
             begin_reader_session,
             end_reader_session,
             sync_reader_context,
-            pet_demo_available,
+            #[cfg(debug_assertions)]
             start_pet_demo,
+            #[cfg(debug_assertions)]
             stop_pet_demo,
             ai_profile,
             save_ai_profile,
@@ -136,6 +153,10 @@ fn main() {
             reading_statistics,
             set_reading_idle,
             reading_detail,
+            license_status,
+            install_license,
+            export_backup,
+            import_backup,
             get_reading_progress,
             save_reading_progress,
             cancel_storage_check

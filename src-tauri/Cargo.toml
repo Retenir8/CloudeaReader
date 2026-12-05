@@ -28,6 +28,17 @@ dom_query = {version="0.30",default-features=false}
 rfd = "0.15"
 futures-util = "0.3"
 chrono = "0.4"
+openssl = "0.10"
+
+[target.'cfg(windows)'.dependencies]
+winreg = "0.56"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = true
+panic = "abort"
 
 [features]
 custom-protocol = ["tauri/custom-protocol"]

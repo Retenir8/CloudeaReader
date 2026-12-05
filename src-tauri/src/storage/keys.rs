@@ -17,6 +17,14 @@ impl SystemCredential {
             keyring::Entry::new("CloudeaReader", "local-data-v1").map_err(|_| VAULT)?,
         ))
     }
+    pub fn profile(id: uuid::Uuid) -> Result<Self> {
+        Ok(Self(
+            keyring::Entry::new("CloudeaReader", &format!("restored-{id}")).map_err(|_| VAULT)?,
+        ))
+    }
+    pub fn unset(&self) {
+        let _ = self.0.delete_credential();
+    }
 }
 impl Credential for SystemCredential {
     fn read(&self) -> Result<Option<Key>> {

@@ -13,6 +13,7 @@ import { WordBook } from "../../features/reading-tools/WordBook";
 import type { Anchor } from "../../features/reading-tools/anchors";
 import { StoragePanel } from "../../StoragePanel";
 import { ModelSettings } from "../../features/companion/ModelSettings";
+import { SecuritySettings } from "../../features/security/SecuritySettings";
 import { Statistics } from "../../features/statistics/Statistics";
 import { errorMessage } from "../../services/ipc";
 
@@ -20,7 +21,7 @@ type Modal =
   | { view: "import" | "settings" | "words" | "statistics" }
   | { view: "edit" | "delete"; paper: Paper };
 
-export function Bookshelf({ diagnostics }: { diagnostics: () => void }) {
+export function Bookshelf({ diagnostics }: { diagnostics?: () => void }) {
   const native = isTauri();
   const [papers, setPapers] = useState<Paper[]>([]),
     [loaded, setLoaded] = useState(false),
@@ -420,7 +421,8 @@ export function Bookshelf({ diagnostics }: { diagnostics: () => void }) {
           <>
             <StoragePanel />
             <ModelSettings />
-            <button onClick={diagnostics}>内核验证</button>
+            <SecuritySettings />
+            {diagnostics && <button onClick={diagnostics}>内核验证</button>}
           </>
         )}
         {modal?.view === "words" && <WordBook open={openAnchor} />}

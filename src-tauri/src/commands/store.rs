@@ -1,6 +1,6 @@
 use cloudea_reader::{
-    policy::{LicenseCheck, LocalLicense, NetworkMode},
-    storage::{Audit, Fault, Result, Store, BUSY, IO},
+    policy::NetworkMode,
+    storage::{backup, Audit, Fault, Result, Store, BUSY, IO},
     tasks::Tasks,
 };
 use serde::Serialize;
@@ -28,9 +28,23 @@ impl AppState {
     pub(crate) fn with_store<T>(&self, f: impl FnOnce(&mut Store) -> Result<T>) -> Result<T> {
         let mut slot = self.store.lock().map_err(|_| BUSY)?;
         if slot.is_none() {
-            *slot = Some(Store::open(&self.root)?)
+            *slot = Some(backup::open_active(&self.root)?)
         }
         f(slot.as_mut().unwrap())
+    }
+
+    pub(crate) fn restore_backup(&self, path: &std::path::Path, password: &str) -> Result<()> {
+        let _job = self.tasks.begin()?;
+        let mut slot = self.store.lock().map_err(|_| BUSY)?;
+        if slot.is_none() {
+            match backup::open_active(&self.root) {
+                Ok(store) => *slot = Some(store),
+                Err(error) if error == BUSY => return Err(error),
+                Err(_) => {}
+            }
+        }
+        *slot = Some(backup::restore(&self.root, path, password)?);
+        Ok(())
     }
 }
 #[derive(Serialize)]
@@ -46,7 +60,7 @@ pub async fn get_storage_status(state: State<'_, AppState>) -> Result<StorageSta
         state.with_store(|s| {
             Ok(StorageStatus {
                 network_mode: s.repository.network_mode()?,
-                licensed: LocalLicense.licensed(),
+                licensed: s.license_status()?.licensed,
             })
         })
     })
