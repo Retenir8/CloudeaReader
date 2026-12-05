@@ -139,20 +139,24 @@ pub fn fetch(input: &str, check: &impl Fn() -> Result<()>) -> Result<(Metadata, 
             )?;
             validate(&pdf)?;
             check()?;
-            let html = client
-                .head(format!("https://arxiv.org/html/{id}"))
-                .send()
-                .is_ok_and(|r| {
-                    r.status().is_success()
-                        && r.headers()
-                            .get("content-type")
-                            .is_some_and(|v| v.to_str().unwrap_or("").starts_with("text/html"))
-                });
+            let html_text = get(
+                &client,
+                api(&format!("https://arxiv.org/html/{id}")),
+                4 * 1024 * 1024,
+                check,
+            )
+            .ok()
+            .and_then(|b| String::from_utf8(b).ok())
+            .map(|s| safe_paragraphs(&s))
+            .unwrap_or_default();
+            check()?;
+            let html = !html_text.is_empty();
             Ok((
                 Metadata {
                     title: format!("arXiv {id}"),
                     identifier: Some(format!("arXiv:{id}")),
                     html,
+                    html_text,
                     ..Default::default()
                 },
                 Some(pdf),
@@ -312,4 +316,18 @@ mod live {
         );
         assert!(b.is_some());
     }
+}
+
+fn safe_paragraphs(html: &str) -> Vec<String> {
+    let document = dom_query::Document::from(html);
+    document
+        .select("script,style,iframe,nav,form,object,svg,template")
+        .remove();
+    document
+        .select("article p,article h2,article h3")
+        .iter()
+        .take(20000)
+        .map(|el| el.text().split_whitespace().collect::<Vec<_>>().join(" "))
+        .filter(|s| !s.is_empty() && s.len() < 32000)
+        .collect()
 }

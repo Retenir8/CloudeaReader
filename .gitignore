@@ -5,3 +5,4 @@ src-tauri/gen/
 .runtime/
 *.log
 src-tauri/resources/pdfium.dll
+__pycache__/

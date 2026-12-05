@@ -84,7 +84,7 @@ try {
         ),
       );
     }
-    const started=performance.now();
+    const started = performance.now();
     await click("打开原文", card);
     await waitFor(() =>
       read(
@@ -96,14 +96,28 @@ try {
         "document.querySelector('.pdfViewer .textLayer')?.textContent.includes('Reading in context')",
       ),
     );
-    console.log("10 MiB / 128 pages, first text layer (ms):",Math.round(performance.now()-started));
-    await read("document.querySelector('.pdfViewer .page[data-page-number=\"64\"]').scrollIntoView()");
-    await waitFor(()=>read("document.body.innerText.includes('64 / 128')"));
-    assert.ok(await read("document.querySelectorAll('.pdfViewer canvas').length<20"));
+    console.log(
+      "10 MiB / 128 pages, first text layer (ms):",
+      Math.round(performance.now() - started),
+    );
+    await read(
+      "document.querySelector('.pdfViewer .page[data-page-number=\"64\"]').scrollIntoView()",
+    );
+    await waitFor(() => read("document.body.innerText.includes('64 / 128')"));
+    assert.ok(
+      await read("document.querySelectorAll('.pdfViewer canvas').length<20"),
+    );
     await delay(400);
+    await click("重排");
+    await waitFor(() =>
+      read(
+        "document.querySelector('.reflow article')?.textContent.includes('Reading in context')",
+      ),
+    );
+    await click("查看原版");
     await click("← 返回书架");
-    await click("打开原文",card);
-    await waitFor(()=>read("document.body.innerText.includes('64 / 128')"));
+    await click("打开原文", card);
+    await waitFor(() => read("document.body.innerText.includes('64 / 128')"));
     await click("← 返回书架");
     await click("删除", card);
     await click("确认删除");

@@ -50,3 +50,7 @@ Tauri v2 已提供 Command、Channel 及窗口能力权限机制，适合构建�
 ## Phase 02 书架接口
 
 choose_pdf 和 library-drop 提供文件令牌。start_import 接受 local 或 remote 输入，通过 Channel 报告 progress、finished 或 failed。list_documents 返回书架卡片，set_document_tags 保存标签。delete_document 的 keep 参数控制是否保留生词来源。vocabulary_sources 返回来源可用状态。read_pdf_range 接受文献 id、start 和 count，返回二进制数据。
+
+## Phase 04 解析与定位
+
+start_parse({id, events}) 返回可取消的任务 ID。Channel 报告 progress、ready 或 failed。get_document_blocks({id, page}) 按从零开始的页号返回阅读顺序排列的文本块。块内 offsets 和 lines 使用 Unicode 码点偏移；行矩形采用左上角为原点的页内归一化坐标。resolve_anchor({anchor}) 校验来源，跨解析版本时只接受同页唯一引文。无法定位时返回错误，供界面退回原版。

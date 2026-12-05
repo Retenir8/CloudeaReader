@@ -22,3 +22,5 @@
 当前阶段门槛已通过 00（工程验证）及 01（核心存储）。下一阶段为 02（文献书架）。证据与已知限制见 PROGRESS.md。
 
 2026-12-05 已完成 Phase 02 书架主流程验证，进入 Phase 03 阅读器。实际覆盖范围见 PROGRESS.md。
+
+Phase 03 的 Windows 调试版已通过长文献桌面回归。当前 Phase 04 为 PARTIAL，质量指标详见 PROGRESS.md。按产品范围更新，本次 v1.0 暂缓 Phase 08。

@@ -1,5 +1,6 @@
 mod blob;
 mod database;
+pub mod ir;
 mod keys;
 pub mod library;
 pub mod reading;

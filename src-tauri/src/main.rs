@@ -1,8 +1,13 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+#[path = "library/extract.rs"]
+mod extract;
+#[path = "commands/index.rs"]
+mod index_commands;
 #[path = "commands/library.rs"]
 mod library_commands;
 #[path = "library/pdf.rs"]
 mod pdf;
+use index_commands::*;
 mod probes;
 #[path = "library/remote.rs"]
 mod remote;
@@ -55,6 +60,9 @@ async fn run_probe(
 }
 
 fn main() {
+    if std::env::args().nth(1).as_deref() == Some("--parse-pdf") {
+        std::process::exit(if extract::helper() { 0 } else { 1 })
+    }
     if std::env::args().nth(1).as_deref() == Some("--inspect-pdf") {
         std::process::exit(if pdf::helper() { 0 } else { 1 })
     }
@@ -82,6 +90,9 @@ fn main() {
             delete_document,
             vocabulary_sources,
             read_pdf_range,
+            start_parse,
+            get_document_blocks,
+            resolve_anchor,
             get_reading_progress,
             save_reading_progress,
             cancel_storage_check

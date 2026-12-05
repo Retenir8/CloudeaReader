@@ -319,3 +319,44 @@ dialog .actions {
 .theme-dark .pdfViewer canvas {
   filter: invert(0.91) hue-rotate(180deg);
 }
+.reflow {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+  background: #fffefa;
+  padding: 72px max(24px, calc((100vw - 800px) / 2)) 80px;
+  margin: 0;
+  z-index: 1;
+}
+.reflow-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.reflow article > div {
+  position: relative;
+}
+.reflow article p {
+  font: inherit;
+  color: inherit;
+  font-family: Georgia, serif;
+  padding-right: 26px;
+}
+.reflow article button {
+  position: absolute;
+  right: 0;
+  top: 0;
+  font-size: 12px;
+  padding: 2px 5px;
+}
+.reflow article .ir-heading {
+  font-weight: bold;
+}
+.theme-dark .reflow {
+  background: #20231f;
+  color: #daddd5;
+}
+.theme-green .reflow {
+  background: #eaf0e2;
+}

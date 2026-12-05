@@ -15,6 +15,7 @@ pub struct Metadata {
     pub pages: Option<u32>,
     pub identifier: Option<String>,
     pub html: bool,
+    pub html_text: Vec<String>,
     pub warning: String,
 }
 #[derive(Serialize, Clone)]
@@ -186,6 +187,13 @@ impl Store {
             tx.execute("INSERT INTO document_sources(id,document_id,blob_id,sha256,byte_len) VALUES(?1,?2,?3,?4,?5)",params![Uuid::new_v4().to_string(),id,blob,hash,bytes.unwrap().len()])?;
             tx.execute("DELETE FROM blob_cleanup WHERE blob_id=?1", [blob])?;
             tx.execute("UPDATE documents SET pages=?2,warning=?3,authors=CASE WHEN authors='' THEN ?4 ELSE authors END WHERE id=?1",params![id,meta.pages,meta.warning,meta.authors])?;
+        }
+        if !meta.html_text.is_empty() {
+            tx.execute("DELETE FROM html_paragraphs WHERE document_id=?1", [&id])?;
+            let mut ins = tx.prepare("INSERT INTO html_paragraphs VALUES(?1,?2,?3)")?;
+            for (idx, text) in meta.html_text.iter().enumerate() {
+                ins.execute(params![id, idx, text])?;
+            }
         }
         if let Some(key) = meta.identifier {
             tx.execute("INSERT INTO identifiers VALUES(?1,?2,?3) ON CONFLICT(value) DO UPDATE SET html_available=excluded.html_available",params![key,id,meta.html])?;

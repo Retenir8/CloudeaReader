@@ -17,6 +17,60 @@ impl Credential for Memory {
     }
 }
 #[test]
+fn anchors_require_same_source_and_unambiguous_quote_after_reparse() {
+    use crate::parser::{Block, Parsed, Rect};
+    let root = tempfile::tempdir().unwrap();
+    let mut store = Store::with_credential(root.path(), &Memory::default()).unwrap();
+    let document = store
+        .import(
+            Some(include_bytes!("../../../public/specimen.pdf")),
+            library::Metadata {
+                title: "anchor".into(),
+                ..Default::default()
+            },
+            None,
+        )
+        .unwrap();
+    let rect = Rect {
+        x: 0.1,
+        y: 0.2,
+        w: 0.5,
+        h: 0.05,
+    };
+    let block = Block {
+        id: "a".into(),
+        page_index: 0,
+        text: "甲aaaa乙".into(),
+        rect,
+        kind: "paragraph".into(),
+        level: 0,
+        confidence: 0.9,
+        html_paragraph: None,
+        offsets: (0..6).collect(),
+        lines: vec![(0, rect)],
+        sentences: vec![(0, 6)],
+    };
+    store
+        .save_ir(
+            &document.id,
+            Parsed {
+                pages: 1,
+                blocks: vec![block],
+            },
+        )
+        .unwrap();
+    let mut anchor = store.anchor(&document.id, "a", 1, 4).unwrap();
+    assert_eq!(store.resolve(&anchor).unwrap().quote, "aaa");
+    anchor.revision = "prior".into();
+    assert!(store.resolve(&anchor).is_err());
+    let mut unique = store.anchor(&document.id, "a", 4, 6).unwrap();
+    unique.block_id = "old".into();
+    assert_eq!(store.resolve(&unique).unwrap().start_offset, 4);
+    unique.source_id = "other".into();
+    assert!(store.resolve(&unique).is_err());
+}
+
+#[test]
 fn persistent_store_survives_reopen_and_rejects_missing_key() {
     use crate::policy::NetworkMode;
     let root = tempfile::tempdir().unwrap();

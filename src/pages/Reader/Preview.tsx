@@ -6,6 +6,7 @@ import { loadPaper } from "./load";
 import { errorMessage } from "../../services/ipc";
 import type { Paper } from "../../features/library/api";
 import "pdfjs-dist/web/pdf_viewer.css";
+import { Reflow, type Block } from "../../features/reflow-reader/Reflow";
 type Theme = "paper" | "green" | "dark";
 type Position = {
   pageIndex: number;
@@ -15,6 +16,26 @@ type Position = {
   theme: Theme;
 };
 export function Preview({ paper, back }: { paper: Paper; back: () => void }) {
+  const [reflow, setReflow] = useState(false);
+  const exitReflow = useRef<(() => void) | null>(null);
+  function toggleReflow() {
+    if (exitReflow.current) exitReflow.current();
+    else setReflow(true);
+  }
+  function original(b?: Block) {
+    setReflow(false);
+    if (!b || !viewer.current || !host.current) return;
+    viewer.current.currentPageNumber = b.pageIndex + 1;
+    const element = host.current.querySelector<HTMLElement>(
+      `[data-page-number="${b.pageIndex + 1}"]`,
+    );
+    if (element) {
+      host.current.scrollTop +=
+        element.getBoundingClientRect().top +
+        b.rect.y * element.clientHeight -
+        80;
+    }
+  }
   const host = useRef<HTMLDivElement>(null),
     viewer = useRef<PDFViewer | null>(null);
   const latest = useRef<Position | null>(null),
@@ -169,6 +190,12 @@ export function Preview({ paper, back }: { paper: Paper; back: () => void }) {
             e.preventDefault();
             setMenu((m) => !m);
             break;
+          case "r":
+            if (e.shiftKey) {
+              e.preventDefault();
+              toggleReflow();
+            }
+            break;
           case "+":
           case "=":
             e.preventDefault();
@@ -200,8 +227,34 @@ export function Preview({ paper, back }: { paper: Paper; back: () => void }) {
       <div className="pdf-host" ref={host}>
         <div className="pdfViewer" />
       </div>
+      {reflow && (
+        <Reflow
+          exitRef={exitReflow}
+          id={paper.id}
+          page={page}
+          pages={pages}
+          initialY={(() => {
+            const el = host.current?.querySelector<HTMLElement>(
+              `[data-page-number="${page}"]`,
+            );
+            return el
+              ? Math.max(
+                  0,
+                  (80 - el.getBoundingClientRect().top) / el.clientHeight,
+                )
+              : 0;
+          })()}
+          original={original}
+          jump={(n) => {
+            if (viewer.current) viewer.current.currentPageNumber = n;
+          }}
+        />
+      )}
       <header className={"reading-toolbar " + (bar || menu ? "shown" : "")}>
         <button onClick={back}>← 返回书架</button>
+        <button disabled={!pages} onClick={toggleReflow}>
+          {reflow ? "原版" : "重排"}
+        </button>
         <span>{pages ? page + " / " + pages : "正在打开…"}</span>
         <button onClick={() => setMenu(!menu)}>阅读设置</button>
       </header>
