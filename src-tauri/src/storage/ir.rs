@@ -1,7 +1,7 @@
 use super::{library::INVALID, Result, Store, DATABASE};
 use crate::parser::{Block, Parsed};
 use rusqlite::{params, OptionalExtension};
-pub const REVISION: &str = "pdfium-layout-5";
+pub const REVISION: &str = "pdfium-layout-6";
 impl Store {
     pub fn indexed(&self, id: &str) -> Result<bool> {
         Ok(self.repository.0.query_row(
@@ -167,7 +167,11 @@ impl Store {
             {
                 continue;
             }
-            for (byte, _) in block.text.match_indices(quote) {
+            let mut search_from = 0;
+            while let Some(relative) = block.text[search_from..].find(quote) {
+                let byte = search_from + relative;
+                // Overlapping occurrences can share a line and the same PDF bounds.
+                search_from = byte + quote.chars().next().ok_or(INVALID)?.len_utf8();
                 let start = block.text[..byte].chars().count() as u32;
                 let anchor = self.anchor(id, &block.id, start, start + len as u32)?;
                 if anchor

@@ -26,6 +26,7 @@ fn anchors_require_same_source_and_unambiguous_quote_after_reparse() {
             Some(include_bytes!("../../../public/specimen.pdf")),
             library::Metadata {
                 title: "anchor".into(),
+                pages: Some(1),
                 ..Default::default()
             },
             None,
@@ -60,6 +61,17 @@ fn anchors_require_same_source_and_unambiguous_quote_after_reparse() {
             },
         )
         .unwrap();
+    let selection = ir::Selection {
+        page_index: 0,
+        quote: "aaa".into(),
+        block_id: None,
+        start_offset: None,
+        end_offset: None,
+        regions: vec![rect],
+    };
+    let from_pdf = store.selection_anchor(&document.id, &selection).unwrap();
+    assert!(from_pdf.block_id.is_empty());
+    assert_eq!(from_pdf.regions.len(), 1);
     let mut anchor = store.anchor(&document.id, "a", 1, 4).unwrap();
     assert_eq!(store.resolve(&anchor).unwrap().quote, "aaa");
     anchor.revision = "prior".into();

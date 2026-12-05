@@ -40,7 +40,10 @@ def score_page(page, blocks, width, height, counts):
                 previous = None
                 continue
             pos = text.find(quote)
-            if pos >= 0 and text.find(quote, pos + 1) >= 0:
+            if pos < 0:
+                counts["missing_quotes"] += 1
+            elif text.find(quote, pos + 1) >= 0:
+                counts["ambiguous_quotes"] += 1
                 pos = -1
             counts["anchors"] += 1
             if pos >= 0:
@@ -54,6 +57,10 @@ def score_page(page, blocks, width, height, counts):
             if previous is not None:
                 counts["pairs"] += 1
                 counts["ordered"] += 0 <= previous < pos
+                if previous < 0 or pos < 0:
+                    counts["pairs_without_two_matches"] += 1
+                elif pos <= previous:
+                    counts["out_of_order_pairs"] += 1
             previous = pos
 
 

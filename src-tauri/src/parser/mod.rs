@@ -159,6 +159,30 @@ pub fn layout(index: u32, mut glyphs: Vec<Glyph>) -> Vec<Block> {
         .collect();
     glyphs
         .retain(|g| !g.ch.is_whitespace() && !g.ch.is_control() && g.rect.w > 0. && g.rect.h > 0.);
+    // PDFium reports raised citations and subscripts on a separate baseline.
+    // Keep their real bounds and source offsets, grouping only consecutive
+    // smaller glyphs attached horizontally to a normal-sized character.
+    let mut base: Option<(Rect, f32)> = None;
+    let mut prior_end = 0.;
+    for glyph in &mut glyphs {
+        let attached = base.is_some_and(|(rect, baseline)| {
+            let shift = (glyph.baseline - baseline).abs();
+            let gap = glyph.rect.x - prior_end;
+            glyph.rect.h <= rect.h * 0.86
+                && shift > rect.h * 0.23
+                && shift <= rect.h * 0.95
+                && glyph.rect.y < rect.bottom()
+                && glyph.rect.bottom() > rect.y
+                && gap >= -glyph.rect.w * 0.45
+                && gap <= rect.w.max(glyph.rect.w) * 1.15
+        });
+        if attached {
+            glyph.baseline = base.unwrap().1;
+        } else {
+            base = Some((glyph.rect, glyph.baseline));
+        }
+        prior_end = glyph.rect.right();
+    }
     glyphs.sort_by(|a, b| a.baseline.total_cmp(&b.baseline));
     let mut rows: Vec<Vec<Glyph>> = Vec::new();
     for g in glyphs {
@@ -370,6 +394,34 @@ mod tests {
             "左左左右右右"
         );
         assert_eq!(blocks[3].offsets, [1]);
+    }
+    #[test]
+    fn raised_citation_stays_between_its_source_characters() {
+        let glyphs = [
+            ('A', 0.10, 0.2, 0.02),
+            ('3', 0.11, 0.19, 0.012),
+            ('4', 0.12, 0.19, 0.012),
+            ('B', 0.13, 0.2, 0.02),
+            ('C', 0.1, 0.24, 0.02),
+        ]
+        .into_iter()
+        .enumerate()
+        .map(|(offset, (ch, x, baseline, h))| Glyph {
+            ch,
+            baseline,
+            offset: offset as u32,
+            rect: Rect {
+                x,
+                y: baseline - h,
+                w: 0.01,
+                h,
+            },
+        })
+        .collect();
+        let blocks = layout(0, glyphs);
+        assert_eq!(blocks[0].text, "A34B");
+        assert_eq!(blocks[0].offsets, [0, 1, 2, 3]);
+        assert_eq!(blocks[1].text, "C");
     }
     #[test]
     fn sentence_abbreviation() {
