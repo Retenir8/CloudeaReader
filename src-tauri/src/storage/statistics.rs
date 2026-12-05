@@ -57,6 +57,15 @@ pub struct Statistics {
     documents: u64,
     words: u64,
     idle_seconds: u32,
+    recent: Vec<RecentDocument>,
+}
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct RecentDocument {
+    id: String,
+    title: String,
+    day: String,
+    active_ms: u64,
 }
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -162,12 +171,28 @@ impl Store {
                 Day { day, active_ms }
             })
             .collect();
+        let mut recent = db.prepare(
+            "SELECT d.id,d.title,MAX(a.local_day),SUM(a.active_ms)
+             FROM reading_activity a JOIN documents d ON d.id=a.document_id
+             GROUP BY d.id ORDER BY MAX(a.local_day) DESC,MAX(a.rowid) DESC LIMIT 8",
+        )?;
+        let recent = recent
+            .query_map([], |r| {
+                Ok(RecentDocument {
+                    id: r.get(0)?,
+                    title: r.get(1)?,
+                    day: r.get(2)?,
+                    active_ms: r.get(3)?,
+                })
+            })?
+            .collect::<rusqlite::Result<_>>()?;
         Ok(Statistics {
             days,
             active_ms,
             documents,
             words,
             idle_seconds: self.idle_seconds()?,
+            recent,
         })
     }
 

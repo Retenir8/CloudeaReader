@@ -14,6 +14,7 @@ type Entry = {
 export function WordBook({ open }: { open: (anchor: Anchor) => void }) {
   const [entries, setEntries] = useState<Entry[]>([]);
   const [query, setQuery] = useState("");
+  const [mastery, setMastery] = useState("");
   const [status, setStatus] = useState("正在加载…");
   const [editing, setEditing] = useState<string>();
   function load() {
@@ -26,23 +27,37 @@ export function WordBook({ open }: { open: (anchor: Anchor) => void }) {
   }
   useEffect(load, []);
   const text = query.trim().toLowerCase();
-  const matches = entries.filter(({ word, details }) =>
-    [word, ...details.tags, details.note].some((value) =>
-      value.toLowerCase().includes(text),
-    ),
+  const matches = entries.filter(
+    ({ word, details }) =>
+      (!mastery || details.mastery === Number(mastery)) &&
+      [word, ...details.tags, details.note].some((value) =>
+        value.toLowerCase().includes(text),
+      ),
   );
   return (
     <div className="word-book">
-      <input
-        type="search"
-        aria-label="搜索生词"
-        placeholder="搜索单词、标签或笔记"
-        value={query}
-        onChange={(event) => setQuery(event.target.value)}
-      />
+      <div className="word-filters">
+        <input
+          type="search"
+          aria-label="搜索生词"
+          placeholder="搜索单词、标签或笔记"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+        />
+        <select
+          aria-label="熟练度筛选"
+          value={mastery}
+          onChange={(event) => setMastery(event.target.value)}
+        >
+          <option value="">全部熟练度</option>
+          <option value="0">生疏</option>
+          <option value="1">熟悉</option>
+          <option value="2">已掌握</option>
+        </select>
+      </div>
       {status && <p role="status">{status}</p>}
       {!status && !matches.length && (
-        <p>{text ? "没有匹配的生词" : "尚无生词记录"}</p>
+        <p>{text || mastery ? "没有匹配的生词" : "尚无生词记录"}</p>
       )}
       {matches.map((item) => (
         <section key={item.id} className="word-entry">

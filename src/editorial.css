@@ -531,6 +531,216 @@
     transition-duration: 0.01ms !important;
   }
 }
+.editorial.reduce-motion *,
+.editorial.reduce-motion *::before,
+.editorial.reduce-motion *::after {
+  scroll-behavior: auto !important;
+  animation-duration: 0.01ms !important;
+  transition-duration: 0.01ms !important;
+}
+
+.secondary-page {
+  max-width: 976px;
+  margin: 0 auto;
+  padding: clamp(34px, 6vw, 80px) 24px;
+}
+.secondary-page > h1 {
+  margin: 0 0 24px;
+  font-weight: 630;
+  letter-spacing: -0.045em;
+}
+.secondary-page > h1:focus {
+  outline: none;
+}
+.secondary-page.view-settings {
+  max-width: 840px;
+}
+.word-filters {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  margin-bottom: 18px;
+}
+.editorial .word-entry {
+  border-color: var(--border);
+  margin: 0;
+  padding: 18px 0;
+}
+.editorial .word-entry header {
+  border: 0;
+  padding-bottom: 4px;
+}
+.editorial .word-entry header span {
+  color: var(--muted);
+}
+.editorial .word-source blockquote {
+  border-color: var(--border);
+  color: var(--muted);
+}
+.secondary-page .stats-totals {
+  border-top: 1px solid var(--border);
+  padding-block: 20px;
+  margin: 0 0 16px;
+  gap: 10px;
+}
+.secondary-page .stats-totals dd {
+  font-size: clamp(18px, 4vw, 36px);
+  color: var(--ink);
+  line-height: 1.2;
+}
+.secondary-page .stats-totals dt {
+  color: var(--muted);
+}
+.activity-chart {
+  padding: 18px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  margin-bottom: 26px;
+}
+.activity-chart header {
+  padding-bottom: 10px;
+  border: 0;
+}
+.activity-chart header span {
+  color: var(--muted);
+}
+.activity-chart .reading-heatmap span {
+  aspect-ratio: 1.65;
+}
+.activity-chart .heat-0 {
+  background: #ebeeeb;
+}
+.activity-chart .heat-1 {
+  background: #cee0d6;
+}
+.activity-chart .heat-2 {
+  background: #9cbcaf;
+}
+.activity-chart .heat-3 {
+  background: #6e9587;
+}
+.activity-chart .heat-4 {
+  background: #3e6658;
+}
+.recent-reading {
+  list-style: none;
+  margin: 10px 0;
+  padding: 0;
+}
+.recent-reading li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border-bottom: 1px solid var(--border);
+}
+.recent-reading button {
+  text-align: start;
+}
+.recent-reading span {
+  color: var(--muted);
+  white-space: nowrap;
+}
+.idle-preference {
+  display: block;
+  margin-top: 12px;
+}
+.settings-section {
+  border-top: 1px solid var(--border);
+  padding-top: 20px;
+  margin: 0 0 26px;
+}
+.settings-section h2 {
+  margin-bottom: 8px;
+}
+.setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding-block: 8px;
+}
+.setting-row strong {
+  font: 600 14px/1.4 var(--ui);
+}
+.setting-row p {
+  margin: 2px 0;
+}
+.theme-switch {
+  display: flex;
+  white-space: nowrap;
+}
+.theme-switch button[aria-pressed="true"] {
+  background: var(--soft);
+  font-weight: 650;
+}
+.settings-page .model-settings form,
+.word-entry form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.settings-page
+  :is(.model-settings form, .security-settings form)
+  :is(input:not([type="checkbox"]), select),
+.word-entry form :is(input, select, textarea) {
+  display: block;
+  width: 100%;
+}
+.settings-page .model-settings form .actions {
+  grid-column: 1/-1;
+}
+.settings-page .security-settings {
+  margin: 14px 0;
+}
+.settings-page .security-settings form {
+  display: grid;
+  gap: 8px;
+  max-width: 400px;
+  margin-block: 12px;
+}
+.settings-section > button + button {
+  margin-left: 8px;
+}
+.activation-card {
+  display: grid;
+  width: min(460px, calc(100% - 32px));
+  gap: 10px;
+  margin: clamp(28px, 7vh, 80px) auto;
+  padding: clamp(18px, 4vw, 34px);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+}
+.activation-card h1 {
+  font-size: 26px;
+  margin: 0;
+}
+.activation-card p {
+  margin: 0;
+}
+.activation-card form {
+  display: grid;
+  gap: 6px;
+}
+.activation-card label {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.activation-card :is(input, textarea) {
+  width: 100%;
+}
+.activation-card textarea {
+  resize: vertical;
+}
+.activation-card .machine-code {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 6px;
+}
 
 .editorial.reading {
   background: var(--reader-canvas);

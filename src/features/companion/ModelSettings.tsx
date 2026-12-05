@@ -20,8 +20,7 @@ const bases: Record<Protocol, string> = {
 export function ModelSettings() {
   const [tier, setTier] = useState<Tier>("light");
   return (
-    <details className="model-settings">
-      <summary>AI 模型</summary>
+    <div className="model-settings">
       <label>
         配置
         <select
@@ -33,7 +32,7 @@ export function ModelSettings() {
         </select>
       </label>
       <ProfileForm key={tier} tier={tier} />
-    </details>
+    </div>
   );
 }
 

@@ -75,6 +75,14 @@ async function ipc(command, args) {
     throw Error(command + ": " + result.exceptionDetails.text);
   return result.result.value;
 }
+async function capture(name) {
+  if (process.env.CLOUDEA_UI_SCREENSHOTS !== "1") return;
+  const snapshot = await send("Page.captureScreenshot", { format: "png" });
+  await writeFile(
+    `.runtime/ui-v3-${name}.png`,
+    Buffer.from(snapshot.data, "base64"),
+  );
+}
 desktopRun: try {
   const click = async (label, scope = "document") => {
     const expr = `[...${scope}.querySelectorAll('button')].find(b=>b.textContent===${JSON.stringify(label)} && !b.disabled)`;
@@ -278,6 +286,80 @@ desktopRun: try {
     await read(
       "document.querySelector('.pet-bubble button[aria-label]').click()",
     );
+    await click("阅读设置");
+    await send("Emulation.setDeviceMetricsOverride", {
+      width: 1280,
+      height: 800,
+      deviceScaleFactor: 1.5,
+      mobile: false,
+    });
+    for (let i = 0; i < 4; i++) await click("缩小");
+    await read(`document.querySelector('.pdf-host').scrollTop=0`);
+    await waitFor(() =>
+      read(
+        `[1,2].every(n => document.querySelector('.page[data-page-number="'+n+'"] .textLayer')?.textContent.includes("Reading"))`,
+      ),
+    );
+    await delay(300);
+    await read(`(() => {
+      const line = n => [...document.querySelectorAll('.page[data-page-number="'+n+'"] .textLayer span')]
+        .find(span => span.firstChild?.nodeType === 3 && span.textContent.startsWith("Reading"));
+      const first = line(1), next = line(2);
+      const range = document.createRange();
+      range.setStart(first.firstChild, 11);
+      range.setEnd(next.firstChild, 7);
+      getSelection().removeAllRanges();
+      getSelection().addRange(range);
+      next.dispatchEvent(new PointerEvent("pointerup", { bubbles: true }));
+    })()`);
+    await delay(100);
+    if (!(await read("!!document.querySelector('.selection-tools')"))) {
+      throw Error(
+        "Cross-page PDF selection was not captured: " +
+          JSON.stringify(
+            await read(`(() => {
+        const selected=getSelection(), r=selected.rangeCount && selected.getRangeAt(0);
+        return { selected: selected.toString(), scroll: document.querySelector('.pdf-host').scrollTop,
+          pages: [...document.querySelectorAll('.page')].slice(0,2).map(e=>e.getBoundingClientRect().toJSON()),
+          fragments: r && [...r.getClientRects()].map(e=>e.toJSON()) };
+      })()`),
+          ),
+      );
+    }
+    await click("高光");
+    await read(
+      "document.querySelector('button[aria-label=鼠尾草高光]').click()",
+    );
+    await waitFor(() =>
+      read(
+        "document.querySelectorAll('.annotation-paint [data-mark]').length===2",
+      ),
+    );
+    const multi = await ipc("list_annotations", {
+      document: (await ipc("list_documents", {})).find(
+        (paper) => paper.title === key,
+      ).id,
+    });
+    assert.deepEqual(
+      multi[0].spans.map((item) => item.anchor.pageIndex),
+      [0, 1],
+    );
+    await click("撤销");
+    await waitFor(() =>
+      read("!document.querySelector('.annotation-paint [data-mark]')"),
+    );
+    await send("Emulation.setDeviceMetricsOverride", {
+      width: 1280,
+      height: 800,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    await click("适应宽度");
+    await delay(500);
+    await click("阅读设置");
+    console.log(
+      "Cross-page PDF highlighter persisted separate coordinates at WebView DPR 1.5",
+    );
     await read(
       "document.querySelector('.pdfViewer .page[data-page-number=\"64\"]').scrollIntoView()",
     );
@@ -311,14 +393,6 @@ desktopRun: try {
       })()`);
     const renderedReference =
       "document.querySelector('.reference-card canvas:not([hidden])')?.width>100";
-    const capture = async (name) => {
-      if (process.env.CLOUDEA_UI_SCREENSHOTS !== "1") return;
-      const snapshot = await send("Page.captureScreenshot", { format: "png" });
-      await writeFile(
-        `.runtime/ui-v3-${name}.png`,
-        Buffer.from(snapshot.data, "base64"),
-      );
-    };
     for (const [width, height] of [
       [1440, 900],
       [1280, 800],
@@ -375,6 +449,17 @@ desktopRun: try {
     }
     await viewport(1440, 900);
     await delay(150);
+    await read("document.querySelector('.reference-link').focus()");
+    await waitFor(() => read(renderedReference));
+    await click("固定");
+    await read(
+      "document.querySelector('.reference-card').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}))",
+    );
+    await waitFor(() =>
+      read(
+        "!document.querySelector('.reference-card') && document.activeElement.matches('.reference-link')",
+      ),
+    );
     await read("document.querySelector('.reference-link').click()");
     await waitFor(() => read(renderedReference));
     await click("查看原文 · 第 64 页");
@@ -665,7 +750,7 @@ desktopRun: try {
     );
     await click("编辑", "document.querySelector('.word-book')");
     await read(
-      "document.querySelector('.word-book select').value='2'; document.querySelector('.word-book input[name=tags]').value='methods'",
+      "document.querySelector('.word-book select[name=mastery]').value='2'; document.querySelector('.word-book input[name=tags]').value='methods'",
     );
     await click("保存", "document.querySelector('.word-book')");
     await waitFor(() =>
@@ -673,6 +758,7 @@ desktopRun: try {
         "document.querySelector('.word-book header')?.textContent.includes('methods')",
       ),
     );
+    await capture("vocabulary");
     await click(key, "document.querySelector('.word-book')");
     await waitFor(() =>
       read(
@@ -695,6 +781,17 @@ desktopRun: try {
     const reading = await ipc("reading_statistics", {});
     assert.ok(Number.isFinite(reading.activeMs));
     console.log("Foreground reading recorded (ms):", reading.activeMs);
+    await click("阅读记录");
+    await waitFor(() =>
+      read("document.querySelectorAll('.reading-heatmap span').length === 84"),
+    );
+    if (reading.recent.length)
+      assert.ok(
+        await read("!!document.querySelector('.recent-reading button')"),
+      );
+    await capture("statistics");
+    await click("文献库");
+    await capture("library");
     await click("删除", card);
     await read("document.querySelector('dialog input[type=checkbox]').click()");
     await click("确认删除");
@@ -703,7 +800,7 @@ desktopRun: try {
     await waitFor(() =>
       read("document.querySelectorAll('.reading-heatmap span').length === 84"),
     );
-    await click("关闭");
+    await click("文献库");
     console.log(
       "Native picker, PDF metadata, deduplication, preview and deletion passed",
     );
@@ -712,6 +809,39 @@ desktopRun: try {
     await rmdir(dir);
   }
   await click("设置");
+  await waitFor(() =>
+    read(
+      "!!document.querySelector('.settings-page .model-settings input[type=password]')",
+    ),
+  );
+  await capture("settings");
+  await click("离线授权");
+  await waitFor(() =>
+    read("document.querySelector('.machine-code input')?.value.length===64"),
+  );
+  await read(
+    "document.querySelector('.machine-code input').style.color='transparent'",
+  );
+  try {
+    await capture("activation");
+  } finally {
+    await read(
+      "document.querySelector('.machine-code input').style.removeProperty('color')",
+    );
+  }
+  await read(`(() => {
+    const t=document.querySelector('.activation-card textarea');
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(t,'invalid-license');
+    t.dispatchEvent(new Event('input',{bubbles:true}));
+  })()`);
+  await click("验证授权");
+  await waitFor(() =>
+    read(
+      "document.querySelector('.activation-card [role=status]')?.textContent.includes('无效')",
+    ),
+  );
+  assert.equal((await ipc("license_status", {})).licensed, false);
+  await click("返回设置");
   await click("内核验证");
   await waitFor(() =>
     read("document.body.innerText.includes('桌面内核已连接')"),

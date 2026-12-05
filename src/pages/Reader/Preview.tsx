@@ -45,7 +45,11 @@ import {
 import { fromPdfRect, toPdfRect } from "../../features/reading-tools/geometry";
 import { useReaderViewport } from "./useReaderViewport";
 import type { Mention } from "../../features/reading-tools/references";
-type Theme = "paper" | "green" | "dark";
+import {
+  readingAppearance,
+  themes,
+  type Theme,
+} from "../../features/settings/appearance";
 type Position = {
   pageIndex: number;
   top: number;
@@ -195,9 +199,10 @@ export function Preview({
       original: view.pdfPage.getViewport({ scale: 1 }),
     };
   }, []);
+  const [appearance] = useState(readingAppearance);
   const latest = useRef<Position | null>(null),
-    themeRef = useRef<Theme>("paper");
-  const [theme, setTheme] = useState<Theme>("paper"),
+    themeRef = useRef<Theme>(appearance.theme);
+  const [theme, setTheme] = useState<Theme>(appearance.theme),
     [page, setPage] = useState(1),
     [pages, setPages] = useState(0),
     [error, setError] = useState(""),
@@ -489,7 +494,10 @@ export function Preview({
     <main
       ref={root}
       className={
-        "reading editorial theme-" + theme + (manualZoom ? " manual-zoom" : "")
+        "reading editorial theme-" +
+        theme +
+        (manualZoom ? " manual-zoom" : "") +
+        (appearance.reduceMotion ? " reduce-motion" : "")
       }
       onPointerMove={(event) => {
         if (event.clientY < 70) wake();
@@ -699,9 +707,11 @@ export function Preview({
                 value={theme}
                 onChange={(e) => changeTheme(e.target.value as Theme)}
               >
-                <option value="paper">浅色</option>
-                <option value="green">护眼</option>
-                <option value="dark">深色</option>
+                {themes.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.label}
+                  </option>
+                ))}
               </select>
             </label>
             {petHidden && (

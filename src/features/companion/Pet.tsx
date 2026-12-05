@@ -93,8 +93,10 @@ export function Pet({
   useImperativeHandle(closeRef, () => close);
   useEffect(() => onExpanded(expanded), [expanded, onExpanded]);
   useEffect(() => {
-    if (suspended) close();
-  }, [suspended]);
+    if (state !== "completed") return;
+    const timer = setTimeout(() => dispatch("open"), 4000);
+    return () => clearTimeout(timer);
+  }, [state]);
   useEffect(() => {
     let active = true;
     void invoke<typeof prefs>("get_pet_preferences")

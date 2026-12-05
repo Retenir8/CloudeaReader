@@ -19,16 +19,13 @@ import {
 import { Preview } from "../Reader/Preview";
 import { WordBook } from "../../features/reading-tools/WordBook";
 import type { Anchor } from "../../features/reading-tools/anchors";
-import { StoragePanel } from "../../StoragePanel";
-import { ModelSettings } from "../../features/companion/ModelSettings";
-import { SecuritySettings } from "../../features/security/SecuritySettings";
+import { Settings } from "../../features/settings/Settings";
+import { Activation } from "../../features/security/SecuritySettings";
 import { Statistics } from "../../features/statistics/Statistics";
 import { errorMessage } from "../../services/ipc";
 
-type Modal =
-  | Edit
-  | { view: "import" | "settings" | "words" | "statistics" }
-  | { view: "delete"; paper: Paper };
+type Modal = Edit | { view: "import" } | { view: "delete"; paper: Paper };
+type PageView = "library" | "words" | "statistics" | "settings" | "activation";
 type PendingImport = { source: Source; placement?: Placement };
 const empty: Sidebar = {
   folders: [],
@@ -52,6 +49,8 @@ export function Bookshelf({ diagnostics }: { diagnostics?: () => void }) {
   const [loaded, setLoaded] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
   const [modal, setModal] = useState<Modal | null>(null);
+  const [view, setView] = useState<PageView>("library");
+  const heading = useRef<HTMLHeadingElement>(null);
   const [opened, setOpened] = useState<Paper | null>(null);
   const [initialAnchor, setInitialAnchor] = useState<Anchor>();
   const [message, setMessage] = useState("");
@@ -69,6 +68,9 @@ export function Bookshelf({ diagnostics }: { diagnostics?: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const currentFolder = sidebar.folders.find((folder) => folder.id === scope);
   const reload = useCallback(() => refresh((n) => n + 1), []);
+  useEffect(() => {
+    if (view !== "library") heading.current?.focus({ preventScroll: true });
+  }, [view]);
 
   useEffect(() => {
     if (!native) return;
@@ -169,7 +171,7 @@ export function Bookshelf({ diagnostics }: { diagnostics?: () => void }) {
     setModal({ view: "import" });
   }, [currentFolder?.id]);
   useEffect(() => {
-    if (!native || opened) return;
+    if (!native || opened || view !== "library") return;
     const registered = listen<{ Ok?: Choice; Err?: string }>(
       "library-drop",
       (e) => {
@@ -187,7 +189,7 @@ export function Bookshelf({ diagnostics }: { diagnostics?: () => void }) {
     return () => {
       void registered.then((off) => off());
     };
-  }, [native, opened, currentFolder?.id, importOne]);
+  }, [native, opened, view, currentFolder?.id, importOne]);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (
@@ -197,6 +199,7 @@ export function Bookshelf({ diagnostics }: { diagnostics?: () => void }) {
         !busy.current
       ) {
         e.preventDefault();
+        setView("library");
         showImport();
       }
     };
@@ -250,12 +253,12 @@ export function Bookshelf({ diagnostics }: { diagnostics?: () => void }) {
       setError(errorMessage(e));
     }
   }
-  async function openAnchor(anchor: Anchor) {
+  async function openById(id: string, anchor?: Anchor) {
     try {
       const paper = await invoke<Paper>("get_document", {
-        id: anchor.documentId,
+        id,
       });
-      if (!paper.bytes) throw new Error("生词的原文已不在书架");
+      if (!paper.bytes) throw new Error("原文已不在书架");
       setInitialAnchor(anchor);
       setModal(null);
       setOpened(paper);
@@ -273,6 +276,7 @@ export function Bookshelf({ diagnostics }: { diagnostics?: () => void }) {
         back={() => {
           setOpened(null);
           setInitialAnchor(undefined);
+          setView("library");
           reload();
         }}
       />
@@ -289,337 +293,378 @@ export function Bookshelf({ diagnostics }: { diagnostics?: () => void }) {
         </strong>
         <nav className="shelf-nav" aria-label="应用导航">
           <button
-            className="quiet nav-current"
-            aria-current="page"
-            onClick={() => changeScope("all")}
+            className={"quiet" + (view === "library" ? " nav-current" : "")}
+            aria-current={view === "library" ? "page" : undefined}
+            onClick={() => {
+              if (view === "library") changeScope("all");
+              setView("library");
+            }}
           >
             文献库
           </button>
           <button
-            className="quiet"
+            className={"quiet" + (view === "words" ? " nav-current" : "")}
+            aria-current={view === "words" ? "page" : undefined}
             disabled={!native}
-            onClick={() => setModal({ view: "words" })}
+            onClick={() => setView("words")}
           >
             生词本
           </button>
           <button
-            className="quiet"
+            className={"quiet" + (view === "statistics" ? " nav-current" : "")}
+            aria-current={view === "statistics" ? "page" : undefined}
             disabled={!native}
-            onClick={() => setModal({ view: "statistics" })}
+            onClick={() => setView("statistics")}
           >
             阅读记录
           </button>
         </nav>
         <button
-          className="quiet"
-          onClick={() => setModal({ view: "settings" })}
+          className={
+            "quiet" +
+            (view === "settings" || view === "activation" ? " nav-current" : "")
+          }
+          aria-current={
+            view === "settings" || view === "activation" ? "page" : undefined
+          }
+          onClick={() => setView("settings")}
         >
           设置
         </button>
       </header>
-      <div className="shelf-content">
-        <div className="shelf-title">
-          <h1>我的文献</h1>
-          <button
-            className="primary"
-            disabled={!native || working}
-            onClick={showImport}
-          >
-            ＋ 导入文献
-          </button>
-        </div>
-        <div className="library-layout">
-          <CollectionSidebar
-            sidebar={sidebar}
-            scope={scope}
-            tagIds={tagIds}
-            changeScope={changeScope}
-            toggleTag={toggleTag}
-            edit={setModal}
-            disabled={!native || !loaded}
-            collapse={(id) => void collapse(id)}
-          />
-          <section className="library-main" aria-label="文献列表">
-            <div className="filters">
-              <input
-                aria-label="搜索文献"
-                type="search"
-                placeholder="搜索标题、作者、编号或标签"
-                maxLength={200}
-                value={search}
-                onChange={(e) => {
-                  setSearch(e.target.value);
-                  setOffset(0);
-                }}
-              />
-              <select
-                aria-label="排序"
-                value={sort}
-                onChange={(e) => {
-                  setSort(e.target.value);
-                  setOffset(0);
-                }}
-              >
-                <option value="recent">最近导入</option>
-                <option value="oldest">最早导入</option>
-                <option value="title">标题顺序</option>
-              </select>
-            </div>
-            <div className="library-caption">
-              <h2>
-                {title} <small>{data.total}</small>
-              </h2>
-              {!!selected.length && (
-                <div className="actions">
-                  <button
-                    onClick={() =>
-                      setModal({ view: "organize", ids: selected })
-                    }
-                  >
-                    整理 {selected.length} 篇
-                  </button>
-                  <button className="quiet" onClick={() => setSelected([])}>
-                    清除选择
-                  </button>
+      {view === "activation" && <Activation back={() => setView("settings")} />}
+      {view !== "library" && view !== "activation" && (
+        <section
+          className={"secondary-page view-" + view}
+          aria-labelledby="section-title"
+        >
+          <h1 id="section-title" tabIndex={-1} ref={heading}>
+            {
+              { words: "生词与术语", statistics: "阅读记录", settings: "设置" }[
+                view
+              ]
+            }
+          </h1>
+          {error && <p role="status">{error}</p>}
+          {view === "words" && (
+            <WordBook
+              open={(anchor) => void openById(anchor.documentId, anchor)}
+            />
+          )}
+          {view === "statistics" && (
+            <Statistics open={(id) => void openById(id)} />
+          )}
+          {view === "settings" && (
+            <Settings
+              native={native}
+              activate={() => setView("activation")}
+              diagnostics={diagnostics}
+            />
+          )}
+        </section>
+      )}
+      {view === "library" && (
+        <div className="shelf-content">
+          <div className="shelf-title">
+            <h1>我的文献</h1>
+            <button
+              className="primary"
+              disabled={!native || working}
+              onClick={showImport}
+            >
+              ＋ 导入文献
+            </button>
+          </div>
+          <div className="library-layout">
+            <CollectionSidebar
+              sidebar={sidebar}
+              scope={scope}
+              tagIds={tagIds}
+              changeScope={changeScope}
+              toggleTag={toggleTag}
+              edit={setModal}
+              disabled={!native || !loaded}
+              collapse={(id) => void collapse(id)}
+            />
+            <section className="library-main" aria-label="文献列表">
+              <div className="filters">
+                <input
+                  aria-label="搜索文献"
+                  type="search"
+                  placeholder="搜索标题、作者、编号或标签"
+                  maxLength={200}
+                  value={search}
+                  onChange={(e) => {
+                    setSearch(e.target.value);
+                    setOffset(0);
+                  }}
+                />
+                <select
+                  aria-label="排序"
+                  value={sort}
+                  onChange={(e) => {
+                    setSort(e.target.value);
+                    setOffset(0);
+                  }}
+                >
+                  <option value="recent">最近导入</option>
+                  <option value="oldest">最早导入</option>
+                  <option value="title">标题顺序</option>
+                </select>
+              </div>
+              <div className="library-caption">
+                <h2>
+                  {title} <small>{data.total}</small>
+                </h2>
+                {!!selected.length && (
+                  <div className="actions">
+                    <button
+                      onClick={() =>
+                        setModal({ view: "organize", ids: selected })
+                      }
+                    >
+                      整理 {selected.length} 篇
+                    </button>
+                    <button className="quiet" onClick={() => setSelected([])}>
+                      清除选择
+                    </button>
+                  </div>
+                )}
+              </div>
+              {(message || error) && (
+                <div role="status" className="notice">
+                  {error || message}{" "}
+                  {task && (
+                    <button
+                      onClick={() =>
+                        void invoke("cancel_storage_check", {
+                          taskId: task,
+                        }).catch((e) => setError(errorMessage(e)))
+                      }
+                    >
+                      取消
+                    </button>
+                  )}
+                  {retry && (
+                    <button
+                      disabled={working}
+                      onClick={() => void importOne(retry)}
+                    >
+                      重试导入
+                    </button>
+                  )}
+                  {error && !loaded && (
+                    <button
+                      onClick={() => {
+                        setError("");
+                        reload();
+                      }}
+                    >
+                      重新打开资料库
+                    </button>
+                  )}
                 </div>
               )}
-            </div>
-            {(message || error) && (
-              <div role="status" className="notice">
-                {error || message}{" "}
-                {task && (
-                  <button
-                    onClick={() =>
-                      void invoke("cancel_storage_check", {
-                        taskId: task,
-                      }).catch((e) => setError(errorMessage(e)))
-                    }
-                  >
-                    取消
-                  </button>
-                )}
-                {retry && (
-                  <button
-                    disabled={working}
-                    onClick={() => void importOne(retry)}
-                  >
-                    重试导入
-                  </button>
-                )}
-                {error && !loaded && (
-                  <button
-                    onClick={() => {
-                      setError("");
-                      reload();
-                    }}
-                  >
-                    重新打开资料库
-                  </button>
-                )}
-              </div>
-            )}
-            {!data.papers.length ? (
-              <section className="empty">
-                <h2>
-                  {error && !loaded
-                    ? "资料库暂不可用"
-                    : native && !loaded
-                      ? "正在打开本地资料库"
-                      : filtered
-                        ? "没有匹配的文献"
-                        : "书架是空的"}
-                </h2>
-                <p>
-                  {filtered
-                    ? "调整搜索或筛选，也可以向当前目录导入。"
-                    : "拖入 PDF，或通过 arXiv、DOI 导入。"}
-                </p>
-              </section>
-            ) : (
-              <div className="papers">
-                {data.papers.map((paper) => (
-                  <article className="paper-row" key={paper.id}>
-                    <input
-                      type="checkbox"
-                      aria-label={`选择 ${paper.title}`}
-                      checked={selected.includes(paper.id)}
-                      disabled={
-                        selected.length >= 240 && !selected.includes(paper.id)
-                      }
-                      onChange={(e) =>
-                        setSelected(
-                          e.target.checked
-                            ? [...selected, paper.id]
-                            : selected.filter((id) => id !== paper.id),
-                        )
-                      }
-                    />
-                    <div aria-hidden="true" className="paper-cover">
-                      <i />
-                      <i />
-                      <i />
-                      <small>
-                        {paper.identifier?.startsWith("arXiv:")
-                          ? "arXiv"
-                          : "PDF"}
-                      </small>
-                    </div>
-                    <div className="paper-metadata">
-                      <h2>{paper.title}</h2>
-                      <p>
-                        {[
-                          paper.authors,
-                          paper.year,
-                          sidebar.folders.find((f) => f.id === paper.folderId)
-                            ?.name,
-                        ]
-                          .filter(Boolean)
-                          .join(" · ") ||
-                          paper.identifier ||
-                          "本地 PDF"}
-                      </p>
-                      {paper.progress != null && (
-                        <progress
-                          className="paper-progress"
-                          aria-label="阅读进度"
-                          max={100}
-                          value={paper.progress}
-                        />
-                      )}
-                      {paper.warning && <small>{paper.warning}</small>}
-                      {paper.htmlAvailable && (
-                        <small className="html-source">arXiv HTML 可用</small>
-                      )}
-                      {!!paper.tags.length && (
-                        <div className="paper-tags">
-                          {paper.tags.map((name) => {
-                            const tag = sidebar.tags.find(
-                              (t) => t.name === name,
-                            );
-                            return tag ? (
-                              <button
-                                key={name}
-                                className="tag"
-                                aria-pressed={tagIds.includes(tag.id)}
-                                onClick={() => toggleTag(tag.id)}
-                              >
-                                {name}
-                              </button>
-                            ) : (
-                              <span key={name}>{name}</span>
-                            );
-                          })}
-                        </div>
-                      )}
-                    </div>
-                    <div className="paper-open">
-                      {paper.difficulty != null && (
-                        <span className="difficulty">
-                          {paper.difficulty >= 60
-                            ? "困难"
-                            : paper.difficulty >= 32
-                              ? "中等"
-                              : "易读"}
-                        </span>
-                      )}
-                      {paper.progress != null && (
-                        <small>{paper.progress}%</small>
-                      )}
-                      {paper.bytes != null ? (
-                        <button
-                          className="quiet"
-                          onClick={() => setOpened(paper)}
-                        >
-                          打开原文
-                        </button>
-                      ) : (
-                        <>
+              {!data.papers.length ? (
+                <section className="empty">
+                  <h2>
+                    {error && !loaded
+                      ? "资料库暂不可用"
+                      : native && !loaded
+                        ? "正在打开本地资料库"
+                        : filtered
+                          ? "没有匹配的文献"
+                          : "书架是空的"}
+                  </h2>
+                  <p>
+                    {filtered
+                      ? "调整搜索或筛选，也可以向当前目录导入。"
+                      : "拖入 PDF，或通过 arXiv、DOI 导入。"}
+                  </p>
+                </section>
+              ) : (
+                <div className="papers">
+                  {data.papers.map((paper) => (
+                    <article className="paper-row" key={paper.id}>
+                      <input
+                        type="checkbox"
+                        aria-label={`选择 ${paper.title}`}
+                        checked={selected.includes(paper.id)}
+                        disabled={
+                          selected.length >= 240 && !selected.includes(paper.id)
+                        }
+                        onChange={(e) =>
+                          setSelected(
+                            e.target.checked
+                              ? [...selected, paper.id]
+                              : selected.filter((id) => id !== paper.id),
+                          )
+                        }
+                      />
+                      <div aria-hidden="true" className="paper-cover">
+                        <i />
+                        <i />
+                        <i />
+                        <small>
+                          {paper.identifier?.startsWith("arXiv:")
+                            ? "arXiv"
+                            : "PDF"}
+                        </small>
+                      </div>
+                      <div className="paper-metadata">
+                        <h2>{paper.title}</h2>
+                        <p>
+                          {[
+                            paper.authors,
+                            paper.year,
+                            sidebar.folders.find((f) => f.id === paper.folderId)
+                              ?.name,
+                          ]
+                            .filter(Boolean)
+                            .join(" · ") ||
+                            paper.identifier ||
+                            "本地 PDF"}
+                        </p>
+                        {paper.progress != null && (
+                          <progress
+                            className="paper-progress"
+                            aria-label="阅读进度"
+                            max={100}
+                            value={paper.progress}
+                          />
+                        )}
+                        {paper.warning && <small>{paper.warning}</small>}
+                        {paper.htmlAvailable && (
+                          <small className="html-source">arXiv HTML 可用</small>
+                        )}
+                        {!!paper.tags.length && (
+                          <div className="paper-tags">
+                            {paper.tags.map((name) => {
+                              const tag = sidebar.tags.find(
+                                (t) => t.name === name,
+                              );
+                              return tag ? (
+                                <button
+                                  key={name}
+                                  className="tag"
+                                  aria-pressed={tagIds.includes(tag.id)}
+                                  onClick={() => toggleTag(tag.id)}
+                                >
+                                  {name}
+                                </button>
+                              ) : (
+                                <span key={name}>{name}</span>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+                      <div className="paper-open">
+                        {paper.difficulty != null && (
+                          <span className="difficulty">
+                            {paper.difficulty >= 60
+                              ? "困难"
+                              : paper.difficulty >= 32
+                                ? "中等"
+                                : "易读"}
+                          </span>
+                        )}
+                        {paper.progress != null && (
+                          <small>{paper.progress}%</small>
+                        )}
+                        {paper.bytes != null ? (
                           <button
-                            disabled={working}
-                            onClick={() => void pick(paper.id)}
+                            className="quiet"
+                            onClick={() => setOpened(paper)}
                           >
-                            补充 PDF
+                            打开原文
                           </button>
-                          {paper.identifier && (
+                        ) : (
+                          <>
                             <button
                               disabled={working}
-                              onClick={() =>
-                                void importOne({
-                                  source: {
-                                    type: "remote",
-                                    value: paper.identifier!,
-                                  },
-                                })
-                              }
+                              onClick={() => void pick(paper.id)}
                             >
-                              重查全文
+                              补充 PDF
                             </button>
-                          )}
-                        </>
-                      )}
-                    </div>
-                    <details className="paper-menu">
-                      <summary aria-label={`更多操作 ${paper.title}`}>
-                        ⋯
-                      </summary>
-                      <div>
-                        <button
-                          onClick={() =>
-                            setModal({
-                              view: "organize",
-                              ids: [paper.id],
-                              paper,
-                            })
-                          }
-                        >
-                          整理文献
-                        </button>
-                        <button
-                          onClick={() => {
-                            setKeep(true);
-                            setModal({ view: "delete", paper });
-                          }}
-                        >
-                          删除
-                        </button>
+                            {paper.identifier && (
+                              <button
+                                disabled={working}
+                                onClick={() =>
+                                  void importOne({
+                                    source: {
+                                      type: "remote",
+                                      value: paper.identifier!,
+                                    },
+                                  })
+                                }
+                              >
+                                重查全文
+                              </button>
+                            )}
+                          </>
+                        )}
                       </div>
-                    </details>
-                  </article>
-                ))}
-              </div>
-            )}
-            {data.total > limit && (
-              <nav className="library-pagination" aria-label="查找更多文献">
-                <button
-                  disabled={!offset}
-                  onClick={() => setOffset(offset - limit)}
-                >
-                  上一页
-                </button>
-                <span>
-                  {offset + 1}–{Math.min(offset + limit, data.total)} /{" "}
-                  {data.total}
-                </span>
-                <button
-                  disabled={offset + limit >= data.total}
-                  onClick={() => setOffset(offset + limit)}
-                >
-                  下一页
-                </button>
-              </nav>
-            )}
-          </section>
+                      <details className="paper-menu">
+                        <summary aria-label={`更多操作 ${paper.title}`}>
+                          ⋯
+                        </summary>
+                        <div>
+                          <button
+                            onClick={() =>
+                              setModal({
+                                view: "organize",
+                                ids: [paper.id],
+                                paper,
+                              })
+                            }
+                          >
+                            整理文献
+                          </button>
+                          <button
+                            onClick={() => {
+                              setKeep(true);
+                              setModal({ view: "delete", paper });
+                            }}
+                          >
+                            删除
+                          </button>
+                        </div>
+                      </details>
+                    </article>
+                  ))}
+                </div>
+              )}
+              {data.total > limit && (
+                <nav className="library-pagination" aria-label="查找更多文献">
+                  <button
+                    disabled={!offset}
+                    onClick={() => setOffset(offset - limit)}
+                  >
+                    上一页
+                  </button>
+                  <span>
+                    {offset + 1}–{Math.min(offset + limit, data.total)} /{" "}
+                    {data.total}
+                  </span>
+                  <button
+                    disabled={offset + limit >= data.total}
+                    onClick={() => setOffset(offset + limit)}
+                  >
+                    下一页
+                  </button>
+                </nav>
+              )}
+            </section>
+          </div>
         </div>
-      </div>
+      )}
       <dialog ref={dialog} onCancel={() => setModal(null)}>
         <div className="dialog-top">
           <h2>
             {modal &&
               {
                 import: "导入文献",
-                settings: "设置",
-                words: "生词本",
-                statistics: "阅读记录",
                 delete: "删除文献",
                 folder: "文件夹",
                 tag: "标签",
@@ -672,18 +717,6 @@ export function Bookshelf({ diagnostics }: { diagnostics?: () => void }) {
             </form>
           </>
         )}
-        {modal?.view === "settings" && (
-          <>
-            <StoragePanel />
-            <ModelSettings />
-            <SecuritySettings />
-            {diagnostics && <button onClick={diagnostics}>内核验证</button>}
-          </>
-        )}
-        {modal?.view === "words" && (
-          <WordBook open={(anchor) => void openAnchor(anchor)} />
-        )}
-        {modal?.view === "statistics" && <Statistics />}
         {modal?.view === "delete" && (
           <>
             <p>从书架移除《{modal.paper.title}》及应用内保存的 PDF 副本？</p>

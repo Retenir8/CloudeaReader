@@ -370,6 +370,8 @@ fn reading_ledger_and_difficulty_use_persisted_activity_and_real_dictionary() {
     let summary = serde_json::to_value(store.statistics().unwrap()).unwrap();
     assert_eq!(summary["activeMs"], 8500);
     assert_eq!(summary["idleSeconds"], 60);
+    assert_eq!(summary["recent"][0]["id"], document.id);
+    assert_eq!(summary["recent"][0]["activeMs"], 8500);
     assert_eq!(
         summary["days"].as_array().unwrap().last().unwrap()["activeMs"],
         8500

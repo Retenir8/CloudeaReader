@@ -77,6 +77,14 @@ reading_tick({sessionId, page, visible, idleMs}) 由阅读页定期调用，Rust
 
 license_status 返回设备哈希、有效状态、权限与到期时间。install_license({file}) 接收授权信封，验签成功后写入加密设置。export_backup 和 import_backup 接收备份口令，由 Rust 打开原生文件选择器。恢复成功后前端重新打开活动资料库。
 
+## UI V3
+
+书架使用 `library_sidebar` 和 `query_library` 读取目录、标签、计数和文献列表。目录及标签分别通过 `save_folder`、`delete_folder`、`save_library_tag`、`delete_library_tag` 管理。`organize_documents` 事务更新归档与标签。原书架接口继续承担读取兼容性。
+
+标记通过 `list_annotations`、`create_annotation`、`update_annotation` 和 `delete_annotation` 管理。`create_annotation` 接收按页或段落拆分的选区，Rust 按当前文献的源修订校验并生成原文锚点。图表等定位目标继续由 `get_reference_target` 取得。
+
+Phase 06 的演示命令已撤下。金毛状态通过 `send_ai` 的真实 Channel 驱动，并以 `cancel_ai` 停止本次请求。外观通过 `get_pet_preferences`、`set_pet_preferences` 读写。`reading_statistics` 新增 `recent`，从加密库中的阅读记录与在库文献生成。
+
 ## UI V3 · 书架
 
 library_sidebar({scope}) 返回范围内标签计数与文件夹。query_library({query}) 在 Rust 中组合搜索、目录子树和标签交集。save_folder、delete_folder、save_library_tag、delete_library_tag 及 organize_documents 在加密数据库内执行。start_import 可附带 placement。

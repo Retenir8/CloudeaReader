@@ -10,27 +10,28 @@ type License = {
   features: string[];
 };
 
-export function SecuritySettings() {
+export function Activation({ back }: { back: () => void }) {
   const [license, setLicense] = useState<License>();
-  const [message, setMessage] = useState("");
+  const [message, setMessage] = useState("正在读取授权状态…");
   const [pending, setPending] = useState(false);
-  const [restoring, setRestoring] = useState(false);
+  const [content, setContent] = useState("");
   useEffect(() => {
     void invoke<License>("license_status")
-      .then(setLicense)
+      .then((status) => {
+        setLicense(status);
+        setMessage("");
+      })
       .catch((err) => setMessage(errorMessage(err)));
   }, []);
-  async function install(file?: File) {
-    if (!file) return;
-    if (file.size > 16000) {
-      setMessage("授权文件大小无效");
+  async function install(text: string) {
+    if (!text.trim() || new TextEncoder().encode(text).length > 16000) {
+      setMessage("请输入不超过 16 KB 的授权内容");
       return;
     }
     setPending(true);
     try {
-      setLicense(
-        await invoke<License>("install_license", { file: await file.text() }),
-      );
+      setLicense(await invoke<License>("install_license", { file: text }));
+      setContent("");
       setMessage("授权已保存");
     } catch (err) {
       setMessage(errorMessage(err));
@@ -38,6 +39,96 @@ export function SecuritySettings() {
       setPending(false);
     }
   }
+  const machineCode = license?.machineCode;
+  return (
+    <section className="activation-card" aria-labelledby="activate-title">
+      <h1 id="activate-title">激活 CloudeaReader</h1>
+      <p>使用签发给本机的授权开启远程共读。</p>
+      {license && (
+        <>
+          <p>
+            {license.message}
+            {license.expiresAt
+              ? " · 到期 " +
+                new Date(license.expiresAt * 1000).toLocaleDateString()
+              : ""}
+          </p>
+          {machineCode && (
+            <div className="machine-code">
+              <label>
+                本机机器码
+                <input
+                  readOnly
+                  value={machineCode}
+                  onFocus={(event) => event.currentTarget.select()}
+                />
+              </label>
+              <button
+                onClick={() =>
+                  void navigator.clipboard.writeText(machineCode).then(
+                    () => setMessage("已复制机器码"),
+                    () => setMessage("复制失败，可选中机器码手动复制"),
+                  )
+                }
+              >
+                复制
+              </button>
+            </div>
+          )}
+        </>
+      )}
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          void install(content);
+        }}
+      >
+        <label>
+          授权内容
+          <textarea
+            value={content}
+            maxLength={16000}
+            rows={4}
+            onChange={(event) => setContent(event.target.value)}
+          />
+        </label>
+        <button className="primary" disabled={pending || !content.trim()}>
+          {pending ? "正在验证…" : "验证授权"}
+        </button>
+      </form>
+      <label>
+        导入授权文件
+        <input
+          type="file"
+          accept=".cloudea-license,.json,application/json"
+          disabled={pending}
+          onChange={(event) => {
+            const file = event.target.files?.[0];
+            event.target.value = "";
+            if (!file) return;
+            if (file.size > 16000) {
+              setMessage("授权文件大小无效");
+              return;
+            }
+            void file
+              .text()
+              .then(install)
+              .catch((error) => setMessage(errorMessage(error)));
+          }}
+        />
+      </label>
+      {message && <p role="status">{message}</p>}
+      <button className="quiet" onClick={back}>
+        返回设置
+      </button>
+    </section>
+  );
+}
+
+export function SecuritySettings() {
+  const [message, setMessage] = useState("");
+  const [pending, setPending] = useState(false);
+  const [restoring, setRestoring] = useState(false);
   async function backup(password: string) {
     setPending(true);
     setMessage("");
@@ -56,44 +147,6 @@ export function SecuritySettings() {
   }
   return (
     <>
-      <details className="security-settings">
-        <summary>离线授权</summary>
-        {license && (
-          <div>
-            <p>
-              {license.message}
-              {license.expiresAt
-                ? " · 到期 " +
-                  new Date(license.expiresAt * 1000).toLocaleDateString()
-                : ""}
-            </p>
-            {license.machineCode && (
-              <label>
-                本机机器码
-                <input
-                  readOnly
-                  value={license.machineCode}
-                  onFocus={(event) => event.currentTarget.select()}
-                />
-              </label>
-            )}
-            <p>远程共读使用离线授权。本机阅读与备份可直接使用。</p>
-          </div>
-        )}
-        <label>
-          导入授权文件
-          <input
-            type="file"
-            accept=".cloudea-license,.json,application/json"
-            disabled={pending}
-            onChange={(event) => {
-              const file = event.target.files?.[0];
-              event.target.value = "";
-              void install(file);
-            }}
-          />
-        </label>
-      </details>
       <details className="security-settings">
         <summary>加密备份与恢复</summary>
         <form

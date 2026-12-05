@@ -8,6 +8,7 @@ type Stats = {
   documents: number;
   words: number;
   idleSeconds: number;
+  recent: { id: string; title: string; day: string; activeMs: number }[];
 };
 type Detail = {
   visitedPages: number;
@@ -36,7 +37,7 @@ function duration(ms: number) {
   if (ms < 3600000) return Math.floor(ms / 60000) + " 分钟";
   return (ms / 3600000).toFixed(1) + " 小时";
 }
-export function Statistics() {
+export function Statistics({ open }: { open: (id: string) => void }) {
   const [stats, setStats] = useState<Stats>();
   const [status, setStatus] = useState("正在读取本机记录…");
   useEffect(() => {
@@ -75,34 +76,55 @@ export function Statistics() {
               <dd>{stats.words}</dd>
             </div>
           </dl>
-          <h3>最近 84 天</h3>
-          <div
-            className="reading-heatmap"
-            role="img"
-            aria-label="最近 84 天阅读热力图"
-          >
-            {stats.days.map(({ day, activeMs }) => {
-              const level = !activeMs
-                ? 0
-                : activeMs < 5 * 60000
-                  ? 1
-                  : activeMs < 15 * 60000
-                    ? 2
-                    : activeMs < 45 * 60000
-                      ? 3
-                      : 4;
-              return (
-                <span
-                  key={day}
-                  className={`heat-${level}`}
-                  title={`${day} · ${duration(activeMs)}`}
-                />
-              );
-            })}
+          <div className="activity-chart">
+            <header>
+              <h2>阅读热力图</h2>
+              <span>最近 84 天</span>
+            </header>
+            <div
+              className="reading-heatmap"
+              role="img"
+              aria-label={`最近 84 天有 ${stats.days.filter((day) => day.activeMs > 0).length} 天读过文献`}
+            >
+              {stats.days.map(({ day, activeMs }) => {
+                const level = !activeMs
+                  ? 0
+                  : activeMs < 5 * 60000
+                    ? 1
+                    : activeMs < 15 * 60000
+                      ? 2
+                      : activeMs < 45 * 60000
+                        ? 3
+                        : 4;
+                return (
+                  <span
+                    key={day}
+                    className={`heat-${level}`}
+                    title={`${day} · ${duration(activeMs)}`}
+                  />
+                );
+              })}
+            </div>
           </div>
-          <p>阅读日期按记录当时的本地日期保存。</p>
-          <label>
-            空闲暂停
+          <h2>最近阅读</h2>
+          {stats.recent.length ? (
+            <ul className="recent-reading">
+              {stats.recent.map((item) => (
+                <li key={item.id}>
+                  <button className="quiet" onClick={() => open(item.id)}>
+                    {item.title}
+                  </button>
+                  <span>
+                    {item.day} · {duration(item.activeMs)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p>暂无阅读记录</p>
+          )}
+          <label className="idle-preference">
+            空闲暂停{" "}
             <select
               value={stats.idleSeconds}
               onChange={(event) => void change(Number(event.target.value))}
