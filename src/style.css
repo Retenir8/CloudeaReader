@@ -360,3 +360,72 @@ dialog .actions {
 .theme-green .reflow {
   background: #eaf0e2;
 }
+
+.reading-popover {
+  position: fixed;
+  z-index: 6;
+  max-width: calc(100vw - 24px);
+  max-height: min(46vh, 360px);
+  overflow: auto;
+  border: 1px solid #d2c9b7;
+  border-radius: 12px;
+  background: #fffcf5;
+  color: #242720;
+  padding: 10px 12px;
+  box-shadow: 0 8px 24px #25201522;
+}
+.theme-dark .reading-popover {
+  background: #242720;
+  color: #f3efe3;
+  border-color: #56594c;
+}
+.selection-tools {
+  width: max-content;
+  max-width: min(330px, calc(100vw - 24px));
+}
+.definition {
+  white-space: pre-line;
+}
+.reference-link {
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.reference-card canvas {
+  display: block;
+  max-width: 100%;
+  max-height: 22vh;
+  object-fit: contain;
+  margin: 8px auto;
+}
+.reference-card canvas[hidden] {
+  display: none;
+}
+.source-highlight {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+}
+.source-highlight span {
+  position: absolute;
+  background: #f2b94944;
+  outline: 1px solid #edab33aa;
+}
+.word-entry {
+  border-top: 1px solid #d2c9b7;
+  padding: 12px 0;
+}
+.word-entry header {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+}
+.word-source {
+  margin: 10px 0;
+}
+.word-source blockquote {
+  margin: 0 0 5px;
+  padding-inline-start: 10px;
+  border-inline-start: 2px solid #b9ae97;
+}

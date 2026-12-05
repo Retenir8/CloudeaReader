@@ -4,6 +4,8 @@ pub mod ir;
 mod keys;
 pub mod library;
 pub mod reading;
+pub mod references;
+pub mod vocabulary;
 pub use blob::Blobs;
 pub use database::Repository;
 use keys::Credential;

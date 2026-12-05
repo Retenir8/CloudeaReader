@@ -32,3 +32,11 @@ Windows 桌面回归验证 128 页样本的导入、去重、原版与重排切�
 复测可将 GROTOAP v1 的 pdfs.zip 和 xmls.zip 放入 .runtime/grotoap，再运行 python scripts/benchmark-paper-lines.py。原始档案 MD5 分别为 fd485f73b301c6f705d94ca2d11e067d 和 071d3d6eebcaaaa3b189fcf2738bd8e0。样本仅保存在本地测试缓存。数据来源为 Tkaczyk 等（2012），CC BY 4.0。[GROTOAP v1](https://doi.org/10.18150/9648037)
 
 解析参数冻结后，用 --holdout 在互不重叠的另 20 篇论文、166 页上复验。共 6,693 条引文，6,145 条唯一命中，6,142 条回到标注区域（91.8%）。6,201 对段内相邻行中 5,259 对顺序正确（84.8%）。低置信度回退仅改善阅读体验，不能证明未降级页面均达标。
+
+## Phase 05 · 离线查词和原位引用
+
+Windows 调试版已接入 770,611 条 ECDICT 英汉词条。本地只读 SQLite 支持 ECDICT 提供的词形映射。书架生词本支持搜索、标签、笔记、熟练度、删除及来源跳转。收藏会把同一文献的来源锚点存入加密库；重排选区采用 Unicode 码点范围，原版可用同页选区坐标回溯。无法从 IR 确定句子时保存所选原文。
+
+Rust 从正文提取图表、公式、数字及作者年份引用，文档内唯一目标才会链接。支持链接到其他页面。能可靠匹配位图或表格边线时，以 PDF.js 渲染局部原图；区域缺失时提示并允许跳到图注或表注。多页连续图表合并、任意矢量图版和跨文字层片段的 PDF 悬停仍有覆盖缺口。重排按 IR 引用偏移显示链接。
+
+Windows 桌面回归验证重排查词、表格局部高清预览、收藏同句、修改熟练度和标签及从生词本定位第 64 页。5 次原生查词 IPC 耗时 4.3、2.0、2.1、2.6、2.4 ms。词库许可位于 src-tauri/resources/licenses/ECDICT.txt。生成词库的上游提交为 39cfb9672c0906b63569e0453c2e6abfb9ab182a，使用 scripts/build-dictionary.py 校验并转换 CSV。 [ECDICT](https://github.com/skywind3000/ECDICT/tree/39cfb9672c0906b63569e0453c2e6abfb9ab182a)

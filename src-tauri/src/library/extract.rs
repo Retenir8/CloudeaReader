@@ -156,6 +156,74 @@ fn extract() -> Option<()> {
                     });
                 }
                 let mut blocks = layout(i as u32, glyphs);
+                if blocks
+                    .iter()
+                    .any(|b| cloudea_reader::parser::references::caption(&b.text).is_some())
+                {
+                    let mut images = Vec::new();
+                    let mut rules = Vec::new();
+                    for j in 0..count_objects(p).min(10000) {
+                        let object = object_at(p, j);
+                        if object.is_null() {
+                            continue;
+                        }
+                        let kind = object_type(object);
+                        if !matches!(kind, 2 | 3) {
+                            continue;
+                        }
+                        let (mut l, mut b, mut r, mut top) = (0., 0., 0., 0.);
+                        if object_bounds(object, &mut l, &mut b, &mut r, &mut top) == 0 {
+                            continue;
+                        }
+                        let (mut x1, mut y1, mut x2, mut y2) = (0, 0, 0, 0);
+                        if device(
+                            p,
+                            0,
+                            0,
+                            100000,
+                            100000,
+                            0,
+                            l.into(),
+                            b.into(),
+                            &mut x1,
+                            &mut y1,
+                        ) == 0
+                            || device(
+                                p,
+                                0,
+                                0,
+                                100000,
+                                100000,
+                                0,
+                                r.into(),
+                                top.into(),
+                                &mut x2,
+                                &mut y2,
+                            ) == 0
+                        {
+                            continue;
+                        }
+                        let rect = Rect {
+                            x: x1.min(x2) as f32 / 100000.,
+                            y: y1.min(y2) as f32 / 100000.,
+                            w: x1.abs_diff(x2) as f32 / 100000.,
+                            h: y1.abs_diff(y2).max(1) as f32 / 100000.,
+                        };
+                        if !rect.valid() {
+                            continue;
+                        }
+                        if kind == 3 {
+                            images.push(rect);
+                        } else if rect.w > 0.12 && rect.h < 0.003 {
+                            rules.push(rect);
+                        }
+                    }
+                    cloudea_reader::parser::references::attach_regions(
+                        &mut blocks,
+                        &images,
+                        &rules,
+                    );
+                }
                 if n < 160 && !blocks.is_empty() {
                     // A scan may contain a small searchable footer or watermark.
                     let area = page_width(p) * page_height(p);

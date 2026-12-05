@@ -1,4 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+#[path = "commands/annotation.rs"]
+mod annotation_commands;
+use annotation_commands::*;
 #[path = "library/extract.rs"]
 mod extract;
 #[path = "commands/index.rs"]
@@ -93,6 +96,14 @@ fn main() {
             start_parse,
             get_document_blocks,
             resolve_anchor,
+            selection_anchor,
+            lookup_word,
+            bookmark_word,
+            list_words,
+            edit_word,
+            delete_word,
+            get_reference_mentions,
+            get_reference_target,
             get_reading_progress,
             save_reading_progress,
             cancel_storage_check

@@ -25,6 +25,7 @@
     "active": false,
     "resources": [
       "resources/pdfium.dll",
+      "resources/ecdict.db",
       "resources/licenses/"
     ],
     "icon": [

@@ -46,6 +46,7 @@ fn anchors_require_same_source_and_unambiguous_quote_after_reparse() {
         level: 0,
         confidence: 0.9,
         html_paragraph: None,
+        visual_region: None,
         offsets: (0..6).collect(),
         lines: vec![(0, rect)],
         sentences: vec![(0, 6)],
@@ -273,10 +274,10 @@ fn library_dedup_attach_delete_and_recover() {
     assert_eq!(papers[0].identifier.as_deref(), Some("10.1234/test"));
     assert_eq!(s.read_pdf(&first.id, 0, pdf.len()).unwrap(), pdf);
     let db = &s.repository.0;
-    db.execute("INSERT INTO vocabulary VALUES('w','reader')", [])
+    db.execute("INSERT INTO vocabulary(id,word) VALUES('w','reader')", [])
         .unwrap();
     db.execute(
-        "INSERT INTO vocabulary_sources VALUES('v','w',?1,'context')",
+        "INSERT INTO vocabulary_sources(id,vocabulary_id,document_id,quote) VALUES('v','w',?1,'context')",
         [&first.id],
     )
     .unwrap();
@@ -285,10 +286,10 @@ fn library_dedup_attach_delete_and_recover() {
     assert_eq!(s.blobs.verify(|_| Ok(())).unwrap(), 0);
     let next = s.import(Some(pdf), meta(), None).unwrap();
     let db = &s.repository.0;
-    db.execute("INSERT INTO vocabulary VALUES('w2','system')", [])
+    db.execute("INSERT INTO vocabulary(id,word) VALUES('w2','system')", [])
         .unwrap();
     db.execute(
-        "INSERT INTO vocabulary_sources VALUES('v2','w2',?1,'context')",
+        "INSERT INTO vocabulary_sources(id,vocabulary_id,document_id,quote) VALUES('v2','w2',?1,'context')",
         [&next.id],
     )
     .unwrap();

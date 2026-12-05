@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+pub mod references;
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub struct Rect {
     pub x: f32,
@@ -7,6 +8,20 @@ pub struct Rect {
     pub h: f32,
 }
 impl Rect {
+    pub fn valid(self) -> bool {
+        self.x >= 0.
+            && self.y >= 0.
+            && self.w > 0.
+            && self.h > 0.
+            && self.right() <= 1.0001
+            && self.bottom() <= 1.0001
+    }
+    pub fn intersects(self, other: Self) -> bool {
+        self.x < other.right()
+            && other.x < self.right()
+            && self.y < other.bottom()
+            && other.y < self.bottom()
+    }
     fn right(self) -> f32 {
         self.x + self.w
     }
@@ -42,6 +57,8 @@ pub struct Block {
     pub confidence: f32,
     #[serde(default)]
     pub html_paragraph: Option<u32>,
+    #[serde(default)]
+    pub visual_region: Option<Rect>,
     pub offsets: Vec<u32>,
     pub lines: Vec<(u32, Rect)>,
     pub sentences: Vec<(u32, u32)>,
@@ -262,6 +279,7 @@ pub fn layout(index: u32, mut glyphs: Vec<Glyph>) -> Vec<Block> {
                 lines: vec![(0, line.rect)],
                 sentences: vec![],
                 html_paragraph: None,
+                visual_region: None,
             })
         }
     }

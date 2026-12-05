@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import type { PDFDocumentProxy } from "pdfjs-dist";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import type { PDFViewer } from "pdfjs-dist/web/pdf_viewer.mjs";
 import { loadPaper } from "./load";
@@ -7,6 +8,20 @@ import { errorMessage } from "../../services/ipc";
 import type { Paper } from "../../features/library/api";
 import "pdfjs-dist/web/pdf_viewer.css";
 import { Reflow, type Block } from "../../features/reflow-reader/Reflow";
+import {
+  captureSelection,
+  type Anchor,
+  type Capture,
+  type Rect,
+} from "../../features/reading-tools/anchors";
+import { SelectionTools } from "../../features/reading-tools/SelectionTools";
+import {
+  referenceUnderPointer,
+  ReferencePreview,
+  useMentions,
+  useReferencePreview,
+} from "../../features/reading-tools/references";
+import { useDocumentIndex } from "../../features/reading-tools/useDocumentIndex";
 type Theme = "paper" | "green" | "dark";
 type Position = {
   pageIndex: number;
@@ -15,26 +30,59 @@ type Position = {
   zoom: string;
   theme: Theme;
 };
-export function Preview({ paper, back }: { paper: Paper; back: () => void }) {
+export function Preview({
+  paper,
+  back,
+  initialAnchor,
+}: {
+  paper: Paper;
+  back: () => void;
+  initialAnchor?: Anchor;
+}) {
   const [reflow, setReflow] = useState(false);
+  const root = useRef<HTMLElement>(null);
+  const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
+  const [selection, setSelection] = useState<Capture | null>(null);
+  const [highlight, setHighlight] = useState<{
+    pageIndex: number;
+    regions: Rect[];
+  }>();
+  const [toolError, setToolError] = useState("");
+  const reference = useReferencePreview();
   const exitReflow = useRef<(() => void) | null>(null);
   function toggleReflow() {
     if (exitReflow.current) exitReflow.current();
     else setReflow(true);
   }
-  function original(b?: Block) {
+  function goTo(pageIndex: number, region: Rect, regions: Rect[] = []) {
     setReflow(false);
-    if (!b || !viewer.current || !host.current) return;
-    viewer.current.currentPageNumber = b.pageIndex + 1;
-    const element = host.current.querySelector<HTMLElement>(
-      `[data-page-number="${b.pageIndex + 1}"]`,
+    setSelection(null);
+    window.getSelection()?.removeAllRanges();
+    const pageView = viewer.current?.getPageView(pageIndex);
+    if (!pageView || !viewer.current) return;
+    const viewport = pageView.viewport;
+    const [x, y] = viewport.convertToPdfPoint(
+      region.x * viewport.width,
+      region.y * viewport.height,
     );
-    if (element) {
-      host.current.scrollTop +=
-        element.getBoundingClientRect().top +
-        b.rect.y * element.clientHeight -
-        80;
-    }
+    viewer.current.scrollPageIntoView({
+      pageNumber: pageIndex + 1,
+      destArray: [null, { name: "XYZ" }, x, y, null],
+    });
+    if (host.current) host.current.scrollTop -= 72;
+    setHighlight(regions.length ? { pageIndex, regions } : undefined);
+  }
+  function original(b?: Block) {
+    if (b) goTo(b.pageIndex, b.rect);
+    else setReflow(false);
+  }
+  function jumpToAnchor(anchor: Anchor) {
+    reference.close();
+    if (anchor.regions[0])
+      goTo(anchor.pageIndex, anchor.regions[0], anchor.regions);
+  }
+  function readSelection() {
+    if (root.current) setSelection(captureSelection(root.current));
   }
   const host = useRef<HTMLDivElement>(null),
     viewer = useRef<PDFViewer | null>(null);
@@ -45,8 +93,34 @@ export function Preview({ paper, back }: { paper: Paper; back: () => void }) {
     [pages, setPages] = useState(0),
     [error, setError] = useState(""),
     [bar, setBar] = useState(true),
-    [menu, setMenu] = useState(false),
-    [quote, setQuote] = useState("");
+    [menu, setMenu] = useState(false);
+  const index = useDocumentIndex(paper.id);
+  const mentions = useMentions(paper.id, page - 1, index.ready);
+  useEffect(() => {
+    if (!highlight || !host.current) return;
+    const node = host.current.querySelector<HTMLElement>(
+      `[data-page-number="${highlight.pageIndex + 1}"]`,
+    );
+    if (!node) return;
+    const overlay = document.createElement("div");
+    overlay.className = "source-highlight";
+    for (const region of highlight.regions) {
+      const span = document.createElement("span");
+      Object.assign(span.style, {
+        left: `${region.x * 100}%`,
+        top: `${region.y * 100}%`,
+        width: `${region.w * 100}%`,
+        height: `${region.h * 100}%`,
+      });
+      overlay.append(span);
+    }
+    node.append(overlay);
+    const timer = setTimeout(() => overlay.remove(), 3500);
+    return () => {
+      clearTimeout(timer);
+      overlay.remove();
+    };
+  }, [highlight]);
   const hide = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   function wake() {
     setBar(true);
@@ -120,6 +194,7 @@ export function Preview({ paper, back }: { paper: Paper; back: () => void }) {
       };
       const v = new mod.PDFViewer(options);
       viewer.current = v;
+      setPdf(doc);
       setPages(doc.numPages);
       bus.on("pagesinit", () => {
         v.currentScaleValue = previous?.zoom ?? "page-width";
@@ -137,6 +212,15 @@ export function Preview({ paper, back }: { paper: Paper; back: () => void }) {
           });
         }
         ready = true;
+        if (initialAnchor) {
+          void invoke<Anchor>("resolve_anchor", { anchor: initialAnchor })
+            .then((anchor) => {
+              if (live) jumpToAnchor(anchor);
+            })
+            .catch(() => {
+              if (live) setToolError("此生词的原文位置已无法可靠定位");
+            });
+        }
       });
       bus.on("pagechanging", (e: { pageNumber: number }) =>
         setPage(e.pageNumber),
@@ -173,7 +257,8 @@ export function Preview({ paper, back }: { paper: Paper; back: () => void }) {
       viewer.current = null;
       void loading.destroy();
     };
-  }, [paper]);
+    // Reader sessions remount when the paper changes.
+  }, [paper, initialAnchor]);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (e.key === "F11") {
@@ -217,19 +302,63 @@ export function Preview({ paper, back }: { paper: Paper; back: () => void }) {
   }, []);
   return (
     <main
+      ref={root}
       className={"reading theme-" + theme}
       onPointerMove={wake}
       onFocus={wake}
-      onPointerUp={() =>
-        setQuote(window.getSelection()?.toString().trim().slice(0, 2000) ?? "")
-      }
+      onPointerUp={(event) => {
+        if (!(event.target as HTMLElement).closest(".reading-popover"))
+          readSelection();
+      }}
+      onKeyUp={(event) => {
+        if (event.shiftKey && event.key.startsWith("Arrow")) readSelection();
+      }}
+      onScrollCapture={(event) => {
+        if (
+          event.target === host.current ||
+          (event.target instanceof Element && event.target.matches(".reflow"))
+        ) {
+          setSelection(null);
+          reference.leave();
+        }
+      }}
     >
-      <div className="pdf-host" ref={host}>
+      <div
+        className="pdf-host"
+        ref={host}
+        onPointerMove={(e) => {
+          if (!mentions.length || e.buttons) return;
+          const hit = referenceUnderPointer(
+            e.target,
+            e.clientX,
+            e.clientY,
+            mentions,
+          );
+          if (hit) reference.open(hit.mention, hit.box, false);
+          else reference.leave();
+        }}
+        onPointerLeave={reference.leave}
+        onClick={(e) => {
+          if (window.getSelection()?.isCollapsed === false) return;
+          const hit = referenceUnderPointer(
+            e.target,
+            e.clientX,
+            e.clientY,
+            mentions,
+          );
+          if (hit) reference.open(hit.mention, hit.box, true);
+        }}
+      >
         <div className="pdfViewer" />
       </div>
       {reflow && (
         <Reflow
           exitRef={exitReflow}
+          ready={index.ready}
+          indexMessage={index.message}
+          mentions={mentions}
+          onReference={reference.open}
+          leaveReference={reference.leave}
           id={paper.id}
           page={page}
           pages={pages}
@@ -297,9 +426,34 @@ export function Preview({ paper, back }: { paper: Paper; back: () => void }) {
           </div>
         </section>
       )}
-      {quote && (
-        <output className="selection-count">
-          已选 {Array.from(quote).length} 字符
+      {selection && (
+        <SelectionTools
+          key={JSON.stringify(selection.text)}
+          id={paper.id}
+          selected={selection}
+          close={() => {
+            window.getSelection()?.removeAllRanges();
+            setSelection(null);
+          }}
+        />
+      )}
+      {reference.shown && (
+        <ReferencePreview
+          key={reference.shown.key}
+          id={paper.id}
+          trigger={reference.shown}
+          fixed={reference.fixed}
+          pdf={pdf}
+          close={reference.close}
+          jump={jumpToAnchor}
+          hold={reference.hold}
+          leave={reference.leave}
+          pin={reference.pin}
+        />
+      )}
+      {toolError && (
+        <output className="selection-count" role="status">
+          {toolError}
         </output>
       )}
       {error && (

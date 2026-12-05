@@ -111,15 +111,93 @@ try {
     await click("重排");
     await waitFor(() =>
       read(
-        "document.querySelector('.reflow article')?.textContent.includes('Reading in context')",
+        "document.querySelector('.reflow article')?.textContent.includes('Robustness is shown in Table I.')",
       ),
     );
+    await waitFor(() =>
+      read(
+        "document.querySelector('.reference-link')?.textContent==='Table I'",
+      ),
+    );
+    await read("document.querySelector('.reference-link').click()");
+    await waitFor(() =>
+      read(
+        "document.querySelector('.reference-card canvas:not([hidden])')?.width>100",
+      ),
+    );
+    await read(
+      "document.querySelector('.reference-card button[aria-label]').click()",
+    );
+    await read(`(()=>{
+      const p=[...document.querySelectorAll('[data-reflow-text]')].find(e=>e.textContent.startsWith('Robustness'));
+      const text=p.firstChild.firstChild;
+      const range=document.createRange();range.setStart(text,0);range.setEnd(text,10);
+      const sel=window.getSelection();sel.removeAllRanges();sel.addRange(range);
+      p.dispatchEvent(new PointerEvent('pointerup',{bubbles:true}));
+    })()`);
+    const lookupTimes = [];
+    for (let i = 0; i < 5; i++) {
+      const result = await send("Runtime.evaluate", {
+        expression:
+          "(async()=>{const t=performance.now();const entry=await window.__TAURI_INTERNALS__.invoke('lookup_word',{text:'Robustness'});return [entry.word,performance.now()-t]})()",
+        awaitPromise: true,
+        returnByValue: true,
+      });
+      assert.equal(result.result.value?.[0], "robustness");
+      lookupTimes.push(result.result.value[1]);
+    }
+    console.log(
+      "Offline dictionary IPC (ms):",
+      lookupTimes.map((n) => n.toFixed(1)).join(", "),
+    );
+    await click("查词");
+    await waitFor(() =>
+      read(
+        "document.querySelector('.definition')?.textContent.includes('鲁棒性')",
+      ),
+    );
+    await click("收藏");
+    await waitFor(() =>
+      read(
+        "document.querySelector('.selection-tools [role=status]')?.textContent==='已收藏'",
+      ),
+    );
+    await read(
+      "document.querySelector('.selection-tools button[aria-label]').click()",
+    );
     await click("查看原版");
+    await click("← 返回书架");
+    await click("生词本");
+    await waitFor(() =>
+      read(
+        "document.querySelector('.word-book blockquote')?.textContent==='Robustness is shown in Table I.'",
+      ),
+    );
+    await click("编辑", "document.querySelector('.word-book')");
+    await read(
+      "document.querySelector('.word-book select').value='2'; document.querySelector('.word-book input[name=tags]').value='methods'",
+    );
+    await click("保存", "document.querySelector('.word-book')");
+    await waitFor(() =>
+      read(
+        "document.querySelector('.word-book header')?.textContent.includes('methods')",
+      ),
+    );
+    await click(key, "document.querySelector('.word-book')");
+    await waitFor(() =>
+      read(
+        "document.querySelector('.source-highlight span') && document.body.innerText.includes('64 / 128')",
+      ),
+    );
+    console.log(
+      "Offline vocabulary, annotated reference preview, bookmark editing and source jump passed",
+    );
     await click("← 返回书架");
     await click("打开原文", card);
     await waitFor(() => read("document.body.innerText.includes('64 / 128')"));
     await click("← 返回书架");
     await click("删除", card);
+    await read("document.querySelector('dialog input[type=checkbox]').click()");
     await click("确认删除");
     await waitFor(() => read(`!(${card})`));
     console.log(

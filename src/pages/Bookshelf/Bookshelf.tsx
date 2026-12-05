@@ -9,13 +9,15 @@ import {
   type Source,
 } from "../../features/library/api";
 import { Preview } from "../Reader/Preview";
+import { WordBook } from "../../features/reading-tools/WordBook";
+import type { Anchor } from "../../features/reading-tools/anchors";
 import { StoragePanel } from "../../StoragePanel";
 import { errorMessage } from "../../services/ipc";
 
 type Modal =
   | { view: "import" | "settings" | "words" }
   | { view: "edit" | "delete"; paper: Paper };
-type Word = { word: string; quote: string; available: boolean };
+
 export function Bookshelf({ diagnostics }: { diagnostics: () => void }) {
   const native = isTauri();
   const [papers, setPapers] = useState<Paper[]>([]),
@@ -31,8 +33,8 @@ export function Bookshelf({ diagnostics }: { diagnostics: () => void }) {
     [retry, setRetry] = useState<Source | null>(null);
   const [link, setLink] = useState(""),
     [tags, setTags] = useState(""),
-    [keep, setKeep] = useState(true),
-    [words, setWords] = useState<Word[]>([]);
+    [keep, setKeep] = useState(true);
+  const [initialAnchor, setInitialAnchor] = useState<Anchor>();
   const busy = useRef(false),
     dialog = useRef<HTMLDialogElement>(null);
   const refresh = useCallback(async () => {
@@ -154,7 +156,31 @@ export function Bookshelf({ diagnostics }: { diagnostics: () => void }) {
       setError(errorMessage(e));
     }
   }
-  if (opened) return <Preview paper={opened} back={() => setOpened(null)} />;
+  if (opened)
+    return (
+      <Preview
+        key={opened.id}
+        paper={opened}
+        initialAnchor={initialAnchor}
+        back={() => {
+          setOpened(null);
+          setInitialAnchor(undefined);
+        }}
+      />
+    );
+  function openAnchor(anchor: Anchor) {
+    const source = papers.find(
+      (paper) => paper.id === anchor.documentId && paper.bytes !== null,
+    );
+    if (!source) {
+      setModal(null);
+      setError("生词的原文已不在书架");
+      return;
+    }
+    setInitialAnchor(anchor);
+    setModal(null);
+    setOpened(source);
+  }
   const visible = filterPapers(papers, search, sort);
   return (
     <main className="shelf">
@@ -164,14 +190,7 @@ export function Bookshelf({ diagnostics }: { diagnostics: () => void }) {
           <button
             className="quiet"
             disabled={!native}
-            onClick={async () => {
-              try {
-                setWords(await invoke<Word[]>("vocabulary_sources"));
-                setModal({ view: "words" });
-              } catch (e) {
-                setError(errorMessage(e));
-              }
-            }}
+            onClick={() => setModal({ view: "words" })}
           >
             生词本
           </button>
@@ -393,17 +412,7 @@ export function Bookshelf({ diagnostics }: { diagnostics: () => void }) {
             <button onClick={diagnostics}>内核验证</button>
           </>
         )}
-        {modal?.view === "words" &&
-          (words.length ? (
-            words.map((w, i) => (
-              <p key={i}>
-                {w.word} · {w.quote} ·{" "}
-                {w.available ? "原文在库" : "原文已移除，无法跳转"}
-              </p>
-            ))
-          ) : (
-            <p>尚无生词记录。</p>
-          ))}
+        {modal?.view === "words" && <WordBook open={openAnchor} />}
         {modal?.view === "edit" && (
           <form
             onSubmit={(e) => {

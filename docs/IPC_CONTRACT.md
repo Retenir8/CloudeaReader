@@ -54,3 +54,7 @@ choose_pdf 和 library-drop 提供文件令牌。start_import 接受 local 或 r
 ## Phase 04 解析与定位
 
 start_parse({id, events}) 返回可取消的任务 ID。Channel 报告 progress、ready 或 failed。get_document_blocks({id, page}) 按从零开始的页号返回阅读顺序排列的文本块。块内 offsets 和 lines 使用 Unicode 码点偏移；行矩形采用左上角为原点的页内归一化坐标。resolve_anchor({anchor}) 校验来源，跨解析版本时只接受同页唯一引文。无法定位时返回错误，供界面退回原版。
+
+## Phase 05 查词和引用
+
+lookup_word({text}) 返回词目、音标和释义。bookmark_word({id, selection}) 从重排码点范围或原版页内矩形生成 SourceAnchor，保存收藏与来源。list_words()、edit_word({id, details})、delete_word({id}) 管理生词。get_reference_mentions({id, page}) 返回带 UTF-16 显示偏移的引用，get_reference_target({id, key}) 仅返回文档内唯一的目标。所有接口在本机处理。

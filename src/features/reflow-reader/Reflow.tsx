@@ -5,8 +5,9 @@ import {
   useState,
   type Ref,
 } from "react";
-import { Channel, invoke } from "@tauri-apps/api/core";
+import { invoke } from "@tauri-apps/api/core";
 import { errorMessage } from "../../services/ipc";
+import type { Mention, ReferenceTrigger } from "../reading-tools/references";
 export interface Block {
   id: string;
   pageIndex: number;
@@ -15,10 +16,6 @@ export interface Block {
   kind: string;
   confidence: number;
 }
-type E =
-  | { type: "progress"; stage: string }
-  | { type: "ready" }
-  | { type: "failed"; error: { message: string } };
 export function Reflow({
   id,
   page,
@@ -27,6 +24,11 @@ export function Reflow({
   original,
   initialY,
   exitRef,
+  ready,
+  indexMessage,
+  mentions,
+  onReference,
+  leaveReference,
 }: {
   id: string;
   page: number;
@@ -35,43 +37,18 @@ export function Reflow({
   original: (b?: Block) => void;
   initialY: number;
   exitRef: Ref<() => void>;
+  ready: boolean;
+  indexMessage: string;
+  mentions: Mention[];
+  onReference: ReferenceTrigger;
+  leaveReference: () => void;
 }) {
   const section = useRef<HTMLElement>(null),
     entry = useRef({ page, y: initialY });
-  const [ready, setReady] = useState(false),
-    [blocks, setBlocks] = useState<Block[]>([]),
-    [status, setStatus] = useState("正在准备重排…"),
+  const [blocks, setBlocks] = useState<Block[]>([]),
+    [status, setStatus] = useState(""),
     [font, setFont] = useState(20);
   const [lineHeight, setLineHeight] = useState(1.7);
-  useEffect(() => {
-    let live = true,
-      done = false;
-    let task: string | undefined;
-    const events = new Channel<E>();
-    events.onmessage = (e) => {
-      if (!live) return;
-      if (e.type === "progress") setStatus(e.stage);
-      else {
-        done = true;
-        if (e.type === "ready") {
-          setReady(true);
-          setStatus("");
-        } else setStatus(e.error.message);
-      }
-    };
-    void invoke<string>("start_parse", { id, events })
-      .then((t) => {
-        task = t;
-        if (!live && !done) void invoke("cancel_storage_check", { taskId: t });
-      })
-      .catch((e) => {
-        if (live) setStatus(errorMessage(e));
-      });
-    return () => {
-      live = false;
-      if (task && !done) void invoke("cancel_storage_check", { taskId: task });
-    };
-  }, [id]);
   useEffect(() => {
     if (!ready) return;
     let live = true;
@@ -147,11 +124,25 @@ export function Reflow({
         </label>
         <button onClick={returnAtSelection}>查看原版</button>
       </div>
-      {status && <p role="status">{status}</p>}
+      {(indexMessage || status) && (
+        <p role="status">{indexMessage || status}</p>
+      )}
       <article style={{ fontSize: font, lineHeight }}>
         {blocks.map((b) => (
-          <div key={b.id} data-block={b.id} className={"ir-" + b.kind}>
-            <p>{b.text}</p>
+          <div
+            key={b.id}
+            data-block={b.id}
+            data-page={b.pageIndex}
+            className={"ir-" + b.kind}
+          >
+            <p data-reflow-text>
+              <References
+                text={b.text}
+                mentions={mentions.filter((m) => m.blockId === b.id)}
+                open={onReference}
+                leave={leaveReference}
+              />
+            </p>
             <button
               title="定位原文"
               aria-label="定位原文"
@@ -163,5 +154,55 @@ export function Reflow({
         ))}
       </article>
     </section>
+  );
+}
+
+function References({
+  text,
+  mentions,
+  open,
+  leave,
+}: {
+  text: string;
+  mentions: Mention[];
+  open: ReferenceTrigger;
+  leave: () => void;
+}) {
+  let offset = 0;
+  const parts = mentions.map((mention) => {
+    const prefix = text.slice(offset, mention.start);
+    offset = mention.end;
+    return (
+      <span key={mention.start}>
+        {prefix}
+        <span
+          role="button"
+          tabIndex={0}
+          className="reference-link"
+          onPointerEnter={(e) =>
+            open(mention, e.currentTarget.getBoundingClientRect(), false)
+          }
+          onPointerLeave={leave}
+          onClick={(e) => {
+            if (window.getSelection()?.isCollapsed !== false)
+              open(mention, e.currentTarget.getBoundingClientRect(), true);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              open(mention, e.currentTarget.getBoundingClientRect(), true);
+            }
+          }}
+        >
+          {text.slice(mention.start, mention.end)}
+        </span>
+      </span>
+    );
+  });
+  return (
+    <>
+      {parts}
+      {text.slice(offset)}
+    </>
   );
 }

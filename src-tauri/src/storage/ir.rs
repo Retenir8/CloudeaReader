@@ -1,7 +1,7 @@
 use super::{library::INVALID, Result, Store, DATABASE};
 use crate::parser::{Block, Parsed};
 use rusqlite::{params, OptionalExtension};
-pub const REVISION: &str = "pdfium-layout-4";
+pub const REVISION: &str = "pdfium-layout-5";
 impl Store {
     pub fn indexed(&self, id: &str) -> Result<bool> {
         Ok(self.repository.0.query_row(
@@ -116,7 +116,74 @@ pub struct Anchor {
     pub page_index: u32,
     pub regions: Vec<crate::parser::Rect>,
 }
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Selection {
+    pub page_index: u32,
+    pub quote: String,
+    pub block_id: Option<String>,
+    pub start_offset: Option<u32>,
+    pub end_offset: Option<u32>,
+    pub regions: Vec<crate::parser::Rect>,
+}
+
 impl Store {
+    fn pdf_source(&self, id: &str, page: u32) -> Result<String> {
+        self.repository.0.query_row(
+            "SELECT document_sources.id FROM document_sources JOIN documents ON documents.id=document_id
+             WHERE document_id=?1 AND pages>?2", params![id,page], |r| r.get(0),
+        ).optional()?.ok_or(INVALID)
+    }
+
+    pub fn selection_anchor(&self, id: &str, selection: &Selection) -> Result<Anchor> {
+        let quote = selection.quote.trim();
+        let len = quote.chars().count();
+        if len == 0 || len > 4000 {
+            return Err(INVALID);
+        }
+        if let (Some(block_id), Some(start), Some(end)) = (
+            &selection.block_id,
+            selection.start_offset,
+            selection.end_offset,
+        ) {
+            let anchor = self.anchor(id, block_id, start, end)?;
+            if anchor.page_index != selection.page_index || anchor.quote != quote {
+                return Err(INVALID);
+            }
+            return Ok(anchor);
+        }
+        if selection.regions.is_empty()
+            || selection.regions.len() > 128
+            || !selection.regions.iter().all(|r| r.valid())
+        {
+            return Err(INVALID);
+        }
+        let source_id = self.pdf_source(id, selection.page_index)?;
+        let mut matched = None;
+        for block in self.blocks(id, selection.page_index)? {
+            if block.confidence < 0.55
+                || !selection.regions.iter().any(|r| r.intersects(block.rect))
+            {
+                continue;
+            }
+            for (byte, _) in block.text.match_indices(quote) {
+                let start = block.text[..byte].chars().count() as u32;
+                let anchor = self.anchor(id, &block.id, start, start + len as u32)?;
+                if anchor
+                    .regions
+                    .iter()
+                    .any(|line| selection.regions.iter().any(|r| r.intersects(*line)))
+                {
+                    if matched.is_some() {
+                        return Ok(pdf_anchor(id, source_id, selection));
+                    }
+                    matched = Some(anchor);
+                }
+            }
+        }
+        Ok(matched.unwrap_or_else(|| pdf_anchor(id, source_id, selection)))
+    }
     pub fn anchor(&self, id: &str, block_id: &str, start: u32, end: u32) -> Result<Anchor> {
         let b = self.block(id, block_id)?;
         if start >= end || end as usize > b.offsets.len() || end - start > 4000 {
@@ -154,6 +221,18 @@ impl Store {
         })
     }
     pub fn resolve(&self, old: &Anchor) -> Result<Anchor> {
+        if old.block_id.is_empty() && old.revision == "pdf-region-1" {
+            if self.pdf_source(&old.document_id, old.page_index)? == old.source_id
+                && !old.quote.is_empty()
+                && old.quote.chars().count() <= 4000
+                && !old.regions.is_empty()
+                && old.regions.len() <= 128
+                && old.regions.iter().all(|r| r.valid())
+            {
+                return Ok(old.clone());
+            }
+            return Err(INVALID);
+        }
         let source_matches: bool = self.repository.0.query_row(
             "SELECT EXISTS(SELECT 1 FROM parsed_documents WHERE document_id=?1 AND source_id=?2)",
             params![old.document_id, old.source_id],
@@ -192,5 +271,20 @@ impl Store {
             }
         }
         found.ok_or(INVALID)
+    }
+}
+
+fn pdf_anchor(id: &str, source_id: String, selection: &Selection) -> Anchor {
+    let quote = selection.quote.trim().to_string();
+    Anchor {
+        document_id: id.into(),
+        source_id,
+        revision: "pdf-region-1".into(),
+        block_id: String::new(),
+        start_offset: 0,
+        end_offset: quote.chars().count() as u32,
+        quote,
+        page_index: selection.page_index,
+        regions: selection.regions.clone(),
     }
 }
