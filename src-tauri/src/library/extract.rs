@@ -155,6 +155,8 @@ fn extract() -> Option<()> {
                         },
                     });
                 }
+                let table_rows =
+                    cloudea_reader::parser::references::TableRows::from_glyphs(&glyphs);
                 let mut blocks = layout(i as u32, glyphs);
                 if blocks
                     .iter()
@@ -207,7 +209,7 @@ fn extract() -> Option<()> {
                         let rect = Rect {
                             x: x1.min(x2) as f32 / 100000.,
                             y: y1.min(y2) as f32 / 100000.,
-                            w: x1.abs_diff(x2) as f32 / 100000.,
+                            w: x1.abs_diff(x2).max(1) as f32 / 100000.,
                             h: y1.abs_diff(y2).max(1) as f32 / 100000.,
                         };
                         if !rect.valid() {
@@ -227,6 +229,7 @@ fn extract() -> Option<()> {
                         &images,
                         &rules,
                         &graphics,
+                        &table_rows,
                     );
                 }
                 if n < 160 && !blocks.is_empty() {

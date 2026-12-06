@@ -14,7 +14,7 @@ export function SelectionTools({
   ask,
   highlight,
   annotate,
-  previewImage,
+  previewVisual,
 }: {
   id: string;
   selected: Capture;
@@ -22,7 +22,7 @@ export function SelectionTools({
   ask?: (text: SelectedText) => void;
   highlight: (color: Color) => void;
   annotate: () => void;
-  previewImage?: () => void;
+  previewVisual?: { label: string; open: () => void };
 }) {
   const [result, setResult] = useState<Definition | null>();
   const [status, setStatus] = useState("");
@@ -107,7 +107,11 @@ export function SelectionTools({
                 </button>
               </>
             )}
-            {previewImage && <button onClick={previewImage}>查看图像</button>}
+            {previewVisual && (
+              <button onClick={previewVisual.open}>
+                {previewVisual.label}
+              </button>
+            )}
             <button aria-label="关闭划词工具" onClick={close}>
               关闭
             </button>

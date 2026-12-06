@@ -190,6 +190,56 @@ export async function checkReaderRefinements({
     await click("返回阅读位置");
     await waitFor(() => read("!!document.querySelector('.reflow')"));
 
+    const documentId = (await ipc("list_documents", {}))[0].id;
+    for (const [label, key, page] of [
+      ["Table II", "table:ii", 66],
+      ["Table III", "table:iii", 67],
+    ]) {
+      await waitFor(() =>
+        read(
+          `[...document.querySelectorAll('.reference-link')].some(link => link.textContent === ${JSON.stringify(label)})`,
+        ),
+      );
+      await read(`(() => {
+        const link = [...document.querySelectorAll('.reference-link')].find(el => el.textContent === ${JSON.stringify(label)});
+        const range = document.createRange();
+        range.selectNodeContents(link);
+        getSelection().removeAllRanges();
+        getSelection().addRange(range);
+        link.dispatchEvent(new PointerEvent('pointerup', {bubbles:true}));
+      })()`);
+      await click("更多", "document.querySelector('.selection-tools')");
+      await click("查看表格", "document.querySelector('.selection-tools')");
+      const target = await ipc("get_reference_target", { id: documentId, key });
+      assert.equal(target.anchor.pageIndex, page - 1);
+      assert.ok(target.region, label + " has a real table region");
+      const { x, y, w, h } = target.region;
+      if (page === 66) {
+        assert.ok(
+          x < 0.07 && x + w > 0.66 && y < 0.18 && y + h > 0.32 && y + h < 0.34,
+          "ruled crop includes every data row and excludes the next table: " +
+            JSON.stringify(target.region),
+        );
+      } else {
+        assert.ok(
+          x < 0.07 && x + w < 0.49 && y < 0.2 && y + h < 0.32,
+          "borderless crop includes aligned rows and excludes adjacent prose: " +
+            JSON.stringify(target.region),
+        );
+      }
+      await waitFor(() => read(renderedPicture));
+      await click(`查看原文 · 第 ${page} 页`);
+      await waitFor(() =>
+        read(`document.querySelector('.reference-card')?.dataset.enlarged === 'true' &&
+        !!document.querySelector('.page[data-page-number="${page}"] .source-highlight')`),
+      );
+      await click("返回阅读位置");
+      await waitFor(() => read("!!document.querySelector('.reflow')"));
+    }
+    console.log(
+      "Ruled and borderless tables on different pages pass tight crop, enlargement, jump and return",
+    );
+
     await click("查看原版");
     await click("阅读设置");
     await click("框选图像");

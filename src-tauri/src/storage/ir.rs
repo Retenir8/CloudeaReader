@@ -1,7 +1,7 @@
 use super::{library::INVALID, Result, Store, DATABASE};
 use crate::parser::{Block, Parsed};
 use rusqlite::{params, OptionalExtension};
-pub const REVISION: &str = "pdfium-layout-7";
+pub const REVISION: &str = "pdfium-layout-8";
 impl Store {
     pub fn indexed(&self, id: &str) -> Result<bool> {
         Ok(self.repository.0.query_row(

@@ -889,11 +889,16 @@ export function Preview({
           selected={selection}
           ask={(text) => void askPet(text)}
           close={clearSelection}
-          previewImage={
+          previewVisual={
             selectedReference
-              ? () => {
-                  openReference(selectedReference, selection.box, true);
-                  clearSelection();
+              ? {
+                  label: selectedReference.key.startsWith("table:")
+                    ? "查看表格"
+                    : "查看图像",
+                  open: () => {
+                    openReference(selectedReference, selection.box, true);
+                    clearSelection();
+                  },
                 }
               : undefined
           }

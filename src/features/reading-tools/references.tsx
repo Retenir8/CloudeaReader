@@ -231,6 +231,7 @@ export function ReferencePreview({
   const [target, setTarget] = useState(() => cache.get(trigger.key));
   const [error, setError] = useState("");
   const [large, setLarge] = useState(!!trigger.picture);
+  const table = trigger.key.startsWith("table:");
   const visual = /^(figure|table):/.test(trigger.key);
   const panel = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -331,7 +332,7 @@ export function ReferencePreview({
           <p>{target.caption}</p>
           {visual && !target.region && (
             <button onClick={() => frame(target.anchor)}>
-              定位图注并框选图像
+              {table ? "定位表注并框选表格" : "定位图注并框选图像"}
             </button>
           )}
           {picture && (

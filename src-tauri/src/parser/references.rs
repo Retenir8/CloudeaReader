@@ -1,14 +1,19 @@
 use super::{Block, Rect};
 use regex::Regex;
 use std::{collections::HashMap, sync::LazyLock};
+mod tables;
+pub use tables::TableRows;
 
 static MENTION: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
-    r"(?i)\b(fig(?:ure)?\.?|table|eq(?:uation)?\.?)\s*(?:\(([0-9]+)\)|([0-9]+|[ivxlcdm]+)\b)|\[(\d+)\]|\b([A-Z][a-zA-Z'-]+)(?:\s+et\s+al\.?)?[\s,]+\(?((?:19|20)\d{2}[a-z]?)\b"
+    r"(?i)\b(fig(?:ure)?\.?|table|eq(?:uation)?\.?)\s*(?:\(([0-9]+)\)|([0-9]+|[ivxlcdm]+)\b)|\[(\d+)\]|\b([A-Z][a-zA-Z'-]+)(?:\s+et\s+al\.?)?[\s,]+\(?((?:19|20)\d{2}[a-z]?)\b|表(?:格)?\s*([0-9]+)"
 ).unwrap()
 });
 static CAPTION: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)^\s*(fig(?:ure)?\.?|table)\s+([0-9]+|[ivxlcdm]+)\s*(?:[.:–—]|\s*$)").unwrap()
+    Regex::new(r"(?i)^\s*(fig(?:ure)?\.?|table)\s+([0-9]+|[ivxlcdm]+)\s*(?:[.:：–—]|\s*$)").unwrap()
+});
+static TABLE_TITLE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"^\s*(?:(?i:table)\s+([0-9]+|(?i:[ivxlcdm]+))\s+([A-Z])|表(?:格)?\s*([0-9]+)(?:\s|[.、:：–—]|$))").unwrap()
 });
 static EQUATION: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\((\d+)\)\s*$").unwrap());
 static BIB_NUMBER: LazyLock<Regex> =
@@ -18,8 +23,11 @@ static AUTHOR: LazyLock<Regex> =
 static YEAR: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\b((?:19|20)\d{2}[a-z]?)\b").unwrap());
 
 pub fn caption(text: &str) -> Option<String> {
-    let m = CAPTION.captures(text)?;
-    Some(numbered(&m[1], &m[2]))
+    if let Some(m) = CAPTION.captures(text) {
+        return Some(numbered(&m[1], &m[2]));
+    }
+    let m = TABLE_TITLE.captures(text)?;
+    Some(numbered("table", m.get(1).or_else(|| m.get(3))?.as_str()))
 }
 
 fn numbered(label: &str, number: &str) -> String {
@@ -38,6 +46,8 @@ pub fn mentions(text: &str) -> impl Iterator<Item = (usize, usize, String)> + '_
             numbered(kind.as_str(), m.get(2).or_else(|| m.get(3))?.as_str())
         } else if let Some(n) = m.get(4) {
             format!("bib:{}", n.as_str())
+        } else if let Some(n) = m.get(7) {
+            numbered("table", n.as_str())
         } else {
             let author = m.get(5)?.as_str();
             // Require conventional surname casing, even though numeric labels are case insensitive.
@@ -193,10 +203,21 @@ fn figure_region(caption: Rect, images: &[Rect], graphics: &[Rect], text: &[Rect
     .then_some(region)
 }
 
-pub fn attach_regions(blocks: &mut [Block], images: &[Rect], rules: &[Rect], graphics: &[Rect]) {
+pub fn attach_regions(
+    blocks: &mut [Block],
+    images: &[Rect],
+    rules: &[Rect],
+    graphics: &[Rect],
+    rows: &TableRows,
+) {
     let text: Vec<_> = blocks
         .iter()
         .filter(|b| caption(&b.text).is_none())
+        .map(|b| b.rect)
+        .collect();
+    let labels: Vec<_> = blocks
+        .iter()
+        .filter(|b| caption(&b.text).is_some())
         .map(|b| b.rect)
         .collect();
     for block in blocks.iter_mut() {
@@ -204,39 +225,10 @@ pub fn attach_regions(blocks: &mut [Block], images: &[Rect], rules: &[Rect], gra
             continue;
         };
         let caption = block.rect;
-        let aligned = |r: Rect| {
-            let delta = (r.x + r.w / 2. - caption.x - caption.w / 2.).abs();
-            delta < 0.16 && (r.x - caption.x).abs() < 0.18
-        };
         if key.starts_with("figure:") {
             block.visual_region = figure_region(caption, images, graphics, &text);
         } else {
-            let mut borders: Vec<Rect> = rules
-                .iter()
-                .copied()
-                .filter(|r| {
-                    (caption.bottom() - 0.003..caption.bottom() + 0.4).contains(&r.y) && aligned(*r)
-                })
-                .collect();
-            borders.sort_by(|a, b| a.y.total_cmp(&b.y));
-            if let Some(top) = borders.first().filter(|r| r.y - caption.bottom() < 0.055) {
-                let bottom = borders.iter().rev().find(|r| {
-                    (r.x - top.x).abs() < 0.006
-                        && (r.w - top.w).abs() < 0.008
-                        && r.y - top.y >= 0.025
-                });
-                if let Some(bottom) = bottom {
-                    // Extra similarly sized tables below the caption make the lower edge ambiguous.
-                    if borders.len() <= 3 {
-                        block.visual_region = Some(Rect {
-                            x: top.x,
-                            y: top.y,
-                            w: top.w,
-                            h: bottom.bottom() - top.y,
-                        });
-                    }
-                }
-            }
+            block.visual_region = tables::region(caption, &labels, rows, rules, graphics);
         }
     }
 }
@@ -301,9 +293,15 @@ mod tests {
             w: 0.4,
             h: 0.33,
         };
-        attach_regions(&mut blocks[..1], &[region, region], &[], &[]);
+        attach_regions(
+            &mut blocks[..1],
+            &[region, region],
+            &[],
+            &[],
+            &TableRows::default(),
+        );
         assert!(blocks[0].visual_region.is_none());
-        attach_regions(&mut blocks[..1], &[region], &[], &[]);
+        attach_regions(&mut blocks[..1], &[region], &[], &[], &TableRows::default());
         assert!(blocks[0].visual_region.is_some());
     }
 }
