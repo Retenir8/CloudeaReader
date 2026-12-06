@@ -197,3 +197,7 @@ Windows 报告专项和完整桌面回归通过。Rust 44 项、前端 5 项、C
 ## Research Extension · R9 Windows 前端候选（本地候选完成）
 
 生成 Windows x64 NSIS 安装候选 `release/CloudeaReader_1.0.0-rc.1_ResearchUI_x64-setup.exe`，随附 SHA-256 文件。Windows WebView2 的报告界面通过五种宽度、三种 DPR 和三种主题的 45 组组合测试，以及键盘操作。013 版加密测试副本升级后恢复原 PDF 第 64 页。用独立目录解包核对发布版资源，并运行 PDF 文本解析和 OCR 栅格辅助程序。当前账户的既有安装继续保留。签名与干净系统验收列于 [Windows 候选验收报告](reports/RESEARCH_UI_RELEASE.md)。
+
+## Windows 预发行 · 1.0.0-rc.2
+
+发布源码保留分阶段提交，根目录提供开发与安装文档。RC2 从独立源码工作树构建并映射本机路径。前端 lint 和 5 项测试通过，Rust 42 项通过、2 项联网测试忽略。独立解包核对资源，实际运行随包 PDF 解析和 OCR 栅格辅助程序。Windows x64 安装器与 SHA-256 文件在 [GitHub 发布页](https://github.com/Retenir8/CloudeaReader/releases/tag/v1.0.0-rc.2) 提供。

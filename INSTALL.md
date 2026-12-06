@@ -13,6 +13,8 @@ Get-Content -LiteralPath '.\CloudeaReader_1.0.0-rc.2_x64-setup.exe.sha256'
 
 本版为未签名的预发行候选。校验后运行安装器，从 Windows 开始菜单打开 CloudeaReader。已有资料库可在升级前通过「设置 → 加密备份与恢复」导出备份并另行保管口令。
 
+安装版可直接打开本地书架。若窗口显示 `localhost 拒绝连接`，请从开始菜单启动本版安装器部署的 CloudeaReader。开发目录中的可执行文件可能需要配合项目开发服务器使用。
+
 ## 功能入口
 
 | 功能 | 入口 |

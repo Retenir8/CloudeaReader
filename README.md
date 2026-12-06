@@ -2,7 +2,7 @@
 
 面向学术文献的本地桌面阅读器。Windows x64 候选版提供加密书架、原版 PDF 与重排阅读、离线英汉词典、文内引用、伴读共读、统计和加密备份。
 
-**[下载 Windows x64 安装候选](https://github.com/Retenir8/CloudeaReader/releases)** · [安装与使用说明](INSTALL.md) · [开发指南](DEVELOPMENT.md)
+**[下载 Windows x64 安装候选](https://github.com/Retenir8/CloudeaReader/releases/tag/v1.0.0-rc.2)** · [安装与使用说明](INSTALL.md) · [开发指南](DEVELOPMENT.md)
 
 ## 开始阅读
 
