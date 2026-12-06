@@ -126,6 +126,18 @@ export async function checkResearchTabs({
   await click("预览发送内容", left);
   await click("确认发送", left);
   await waitFor(lateReceived);
+  const pid = Number(process.argv[3]);
+  assert.ok(Number.isInteger(pid) && pid > 0);
+  execFileSync(
+    "powershell.exe",
+    [
+      "-NoProfile",
+      "-NonInteractive",
+      "-Command",
+      `$activator = New-Object -ComObject WScript.Shell; [void]$activator.AppActivate(${pid})`,
+    ],
+    { timeout: 6000 },
+  );
   await send("Page.bringToFront", {});
   const firstReading = await activeMs(first.id);
   const beforeSeconds = await activeMs(second.id);

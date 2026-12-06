@@ -868,11 +868,89 @@
   max-height: calc(100% - 76px);
   overflow: auto;
 }
-.split-reader .pet-bubble .ai-choices {
+.editorial .pet-bubble .ai-choices {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
-.split-reader .pet-bubble .ai-choices label {
+.editorial .pet-bubble .ai-choices label {
   min-width: 0;
+}
+.pet-skills {
+  margin-block: 8px;
+}
+.skill-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+  margin-block: 5px;
+}
+.editorial .skill-grid button {
+  padding-inline: 5px;
+  white-space: normal;
+}
+.skill-current {
+  margin: 0;
+  align-self: center;
+}
+.skill-answer {
+  overflow-wrap: anywhere;
+}
+.skill-answer small {
+  display: block;
+}
+.skill-answer h4 {
+  margin: 8px 0 2px;
+}
+.skill-answer p,
+.skill-answer ul {
+  margin: 0 0 5px;
+}
+.skill-answer ul {
+  padding-left: 17px;
+}
+.skill-records dl {
+  display: grid;
+  gap: 2px;
+  margin: 5px 0;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+.skill-records dl div {
+  display: grid;
+  grid-template-columns: minmax(3em, auto) minmax(0, 1fr);
+  gap: 7px;
+}
+.skill-records dd {
+  margin: 0;
+}
+.skill-syntax mark {
+  background: var(--amber);
+  color: #221d17;
+}
+.skill-syntax mark[data-role="subject"] {
+  background: var(--mist-blue);
+}
+.skill-syntax mark[data-role="predicate"] {
+  background: var(--sage);
+}
+.skill-syntax mark[data-role="object"] {
+  background: var(--rose);
+}
+.skill-formula {
+  overflow-x: auto;
+  white-space: pre-wrap;
+}
+.ai-image-preview {
+  margin: 4px 0;
+}
+.ai-image-preview img {
+  display: block;
+  width: 100%;
+  max-height: 150px;
+  object-fit: contain;
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 6px;
 }
 .reader-workspace-note {
   position: absolute;

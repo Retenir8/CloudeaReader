@@ -35,7 +35,10 @@ try {
     $env:CLOUDEA_SMOKE_STORAGE = $previousStore
     if ($app -and !$app.HasExited) {
         $app.CloseMainWindow() | Out-Null
-        $app.WaitForExit(5000) | Out-Null
+        if (!$app.WaitForExit(5000)) {
+            $app.Kill()
+            $app.WaitForExit(3000) | Out-Null
+        }
     }
     $resolved = (Resolve-Path -LiteralPath $testStore).Path
     $parent = (Resolve-Path -LiteralPath $testRoot).Path

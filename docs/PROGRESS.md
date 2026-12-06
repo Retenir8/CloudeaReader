@@ -177,3 +177,11 @@ Windows 完整桌面及阅读专项回归、Tauri 调试构建、Clippy、前端
 采用经 WinGet 清单 SHA-256 核对的 Tesseract Windows x64 `5.5.0.20241111` 和固定版本 `tessdata_fast 4.1.0`。57 个测试运行时文件约 68.5 MiB，语言与方向模型合计约 16.4 MiB。两个 1920 × 1480 的已知转录栅格样本先通过本地引擎验证，门槛为英文 CER ≤ 5%、中英混排 CER ≤ 10%、首行坐标 IoU ≥ 0.85、每页 < 5 秒、峰值工作集 < 160 MiB。实测 CER 分别为 0% 和 0%，首行 IoU 为 0.994 和 0.9488，用时 0.602 秒和 0.986 秒，峰值 44.5 MiB 和 94.1 MiB。该样本使用印刷体，尚未测量手写和严重污损扫描件。[Tesseract 发布](https://github.com/tesseract-ocr/tesseract/releases/tag/5.5.0) [固定语言包](https://github.com/tesseract-ocr/tessdata_fast/tree/4.1.0) [Windows 安装包校验](https://raw.githubusercontent.com/microsoft/winget-pkgs/master/manifests/t/tesseract-ocr/tesseract/5.5.0.20241111/tesseract-ocr.tesseract.installer.yaml)
 
 在 Windows WebView2 应用离线模式实际识别混合 PDF，验证原生文字页跳过、旋转中英页、倾斜英文页、原版文字框对齐、原版和重排高光、全库及文内查找、移除后索引消失并保留锚点、取消任务和读取加密原件后 SHA-256 一致。重启隔离桌面实例后确认保留项可读、数据库无可读 OCR 文本。缺引擎实测有提示，原版仍可阅读。OCR 命令行测量在网络受限的本地环境完成。另执行 Windows 完整及阅读专项回归、Tauri 调试构建、前端 lint 和 5 项测试、Rust 40 项与 Clippy。2 项联网测试默认忽略。识别引擎和语言模型可独立安装，随候选安装器的交付方式留待 R9。
+
+## Research Extension · R7 金毛学术阅读技能（DONE）
+
+Rust 注册八种技能，负责模型默认路由、提示结构和来源校验。选择技能后只能使用当前文献用户选区、可见段落或明确选定的图注。用户可查看精确发送内容并通过现有的一次性确认启动。图表解读可从原版或重排的图表预览触发。PDF 局部图像在本机生成，经本次勾选、发送预览及模型配置校验后才随请求发送。模型未启用图像输入时使用图注或文字，并注明范围。检查原文摘录、公式、句法 Unicode 区间及证据编号。结构化结果无法验证时在界面标明并显示普通文字。有效结果随现有 30 轮加密对话保存，本阶段无迁移。
+
+Windows WebView2 通过回环 llama.cpp `b13024` 用 Qwen2.5-1.5B-Instruct Q4_K_M 取得七项文字技能结构化结果，并用 SmolVLM-500M-Instruct Q8_0 取得图表结构化结果。桌面实测取消期间无回复写入，重试重新预览，确认前模型端点未接到请求。图像端点收到的 JPEG 与预览一致。没有视觉配置时确认页显示图注范围。Rust 测试覆盖八种结构、伪造引用、公式原文及错误句法区间。商业模型和通用论文质量未在本阶段验收。[文字模型](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF) [视觉模型](https://huggingface.co/ggml-org/SmolVLM-500M-Instruct-GGUF) [llama.cpp 多模态与 JSON 约束](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md)
+
+按最新交付重点，无模型配置时仍可查看并选择八项技能，界面显示模型配置状态。该状态已在重开阅读器后实测。Windows 完整及阅读专项回归、Tauri 调试构建、前端 lint 和 5 项测试、Rust 42 项及 Clippy 均通过。2 项联网测试按默认忽略。R8 优先交付精读报告界面、线下证据草稿和报告历史，自动生成暂缓。

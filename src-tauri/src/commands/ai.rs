@@ -174,6 +174,7 @@ pub struct Preview {
     system: String,
     prompt: String,
     max_output: u32,
+    image: Option<ai::visual::Image>,
 }
 fn uuid(value: &str) -> Result<Uuid> {
     Uuid::parse_str(value).map_err(|_| INVALID)
@@ -208,6 +209,7 @@ pub async fn prepare_ai(
             system: plan.system.clone(),
             prompt: plan.prompt.clone(),
             max_output: ai::MAX_OUTPUT,
+            image: plan.image.clone(),
         };
         sessions.access(session_id, |s| {
             s.ai.preview = Some((id, Instant::now(), plan))
@@ -216,6 +218,11 @@ pub async fn prepare_ai(
     })
     .await
     .map_err(|_| IO)?
+}
+
+#[tauri::command]
+pub fn list_reading_skills() -> Vec<ai::skills::AvailableSkill> {
+    ai::skills::available()
 }
 #[tauri::command]
 pub async fn get_ai_conversation(
@@ -305,9 +312,15 @@ pub async fn send_ai(
             ai::provider::stream(&plan, secret.as_ref().map(|key| key.as_slice()), |chunk| {
                 if !chunk.text.is_empty() {
                     answer.push_str(&chunk.text);
-                    if !matches!(plan.action, ai::Action::Analyze) {
+                    if plan.skill.is_some() || !matches!(plan.action, ai::Action::Analyze) {
                         events
-                            .send(AiEvent::Delta { text: chunk.text })
+                            .send(AiEvent::Delta {
+                                text: if plan.skill.is_some() {
+                                    String::new()
+                                } else {
+                                    chunk.text
+                                },
+                            })
                             .map_err(|_| IO)?;
                     }
                 }
@@ -351,7 +364,16 @@ pub async fn send_ai(
             Err(_) => AiEvent::Cancelled,
             Ok(Err(error)) => AiEvent::Error { error },
             Ok(Ok(raw)) => {
-                let (answer, citations, missing, analysis) = ai::validate_answer(&raw, &plan);
+                let (answer, mut citations, mut missing, analysis) =
+                    ai::validate_answer(&raw, &plan);
+                let skill = plan.skill.map(|id| {
+                    let (result, source, unverified) = ai::skills::results(id, &raw, &plan);
+                    if result.is_structured() {
+                        citations = source;
+                        missing = unverified;
+                    }
+                    result
+                });
                 let question = if plan.question.is_empty() {
                     match plan.action {
                         ai::Action::Explain => "术语释义",
@@ -370,6 +392,7 @@ pub async fn send_ai(
                     citations,
                     missing,
                     analysis,
+                    skill,
                 };
                 match tauri::async_runtime::spawn_blocking(move || {
                     let saved = state
@@ -456,6 +479,7 @@ mod tests {
                     base_url: base,
                     model: "fixture".into(),
                     enabled_offline: false,
+                    supports_images: false,
                 },
                 credential: None,
             },
@@ -465,6 +489,8 @@ mod tests {
             question: "fixture".into(),
             anchors: Default::default(),
             action: Action::Ask,
+            skill: None,
+            image: None,
         }
     }
     #[test]

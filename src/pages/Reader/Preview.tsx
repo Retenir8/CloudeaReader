@@ -61,6 +61,7 @@ import { useDocumentIndex } from "../../features/reading-tools/useDocumentIndex"
 import { OcrLayer, useOcrPages } from "../../features/reading-tools/OcrLayer";
 import { OcrPanel } from "../../features/reading-tools/OcrPanel";
 import { Pet, type Feed } from "../../features/companion/Pet";
+import type { ImageFeed } from "../../features/companion/ai";
 import {
   FrameSelection,
   type FrameCrop,
@@ -384,6 +385,7 @@ export function Preview({
   const [petHidden, setPetHidden] = useState(false);
   const [framing, setFraming] = useState<false | "text" | "image">(false);
   const [feed, setFeed] = useState<Feed>();
+  const [imageFeed, setImageFeed] = useState<ImageFeed>();
   const feedNumber = useRef(0);
   const [indexRequested, setIndexRequested] = useState(false);
   const [editor, setEditor] = useState<Editor>();
@@ -562,6 +564,7 @@ export function Preview({
   }
   async function askPet(text: SelectedText) {
     if (!active) return;
+    setImageFeed(undefined);
     const token = ++feedNumber.current;
     window.getSelection()?.removeAllRanges();
     setSelection(null);
@@ -719,6 +722,7 @@ export function Preview({
     setTranslationSource(undefined);
     setExporting(false);
     setOcrOpen(false);
+    setImageFeed(undefined);
     reference.close();
     // Only dismiss transient panels when focus leaves this document.
   }, [active]);
@@ -1646,6 +1650,17 @@ export function Preview({
           docked={gutter.docked}
           gutter={gutter.left}
           pane={root.current?.getBoundingClientRect()}
+          reviewImage={
+            active
+              ? (image) => {
+                  ++feedNumber.current;
+                  setFeed(undefined);
+                  setPetHidden(false);
+                  reference.close();
+                  setImageFeed(image);
+                }
+              : undefined
+          }
         />
       )}
       {toolError && (
@@ -1672,12 +1687,14 @@ export function Preview({
           session={pet.session}
           shortcut={shortcuts.pet}
           feed={feed}
+          imageFeed={imageFeed}
           hidden={petHidden}
           setHidden={setPetHidden}
           removeFeed={() => {
             ++feedNumber.current;
             setFeed(undefined);
           }}
+          removeImage={() => setImageFeed(undefined)}
         />
       )}
       {error && (

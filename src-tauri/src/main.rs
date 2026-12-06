@@ -207,6 +207,7 @@ fn main() {
             remove_ai_profile,
             test_ai_profile,
             prepare_ai,
+            list_reading_skills,
             send_ai,
             get_ai_conversation,
             cancel_ai,

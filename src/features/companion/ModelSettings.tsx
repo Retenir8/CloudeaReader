@@ -9,6 +9,7 @@ type Profile = {
   baseUrl: string;
   model: string;
   enabledOffline: boolean;
+  supportsImages: boolean;
 };
 type ProfileStatus = { profile: Profile; hasKey: boolean };
 const bases: Record<Protocol, string> = {
@@ -42,6 +43,7 @@ function ProfileForm({ tier }: { tier: Tier }) {
     baseUrl: bases.openAi,
     model: "",
     enabledOffline: false,
+    supportsImages: false,
   });
   const [exists, setExists] = useState(false);
   const [hasKey, setHasKey] = useState(false);
@@ -117,6 +119,7 @@ function ProfileForm({ tier }: { tier: Tier }) {
               baseUrl: bases[protocol],
               model: "",
               enabledOffline: false,
+              supportsImages: false,
             });
           }}
         >
@@ -167,6 +170,16 @@ function ProfileForm({ tier }: { tier: Tier }) {
           纯离线模式允许本机 Ollama
         </label>
       )}
+      <label>
+        <input
+          type="checkbox"
+          checked={profile.supportsImages}
+          onChange={(event) =>
+            setProfile({ ...profile, supportsImages: event.target.checked })
+          }
+        />
+        此模型支持图片输入
+      </label>
       <div className="actions">
         <button disabled={busy}>保存模型</button>
         {exists && (

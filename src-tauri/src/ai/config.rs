@@ -38,6 +38,8 @@ pub struct Profile {
     pub base_url: String,
     pub model: String,
     pub enabled_offline: bool,
+    #[serde(default)]
+    pub supports_images: bool,
 }
 #[derive(Clone, Deserialize, Serialize, PartialEq, Eq)]
 pub struct Configuration {

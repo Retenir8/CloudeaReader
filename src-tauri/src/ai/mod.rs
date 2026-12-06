@@ -1,6 +1,8 @@
 pub mod config;
 pub mod provider;
+pub mod skills;
 pub mod translation;
+pub mod visual;
 
 use crate::storage::{context::ReadingContext, ir::Anchor, library::INVALID, Result, Store};
 use config::{Configuration, Tier};
@@ -56,6 +58,12 @@ pub struct Request {
     pub scope: Scope,
     pub selection: Option<Anchor>,
     pub include_history: bool,
+    #[serde(default)]
+    pub skill: Option<skills::Skill>,
+    #[serde(default)]
+    pub image: Option<visual::ImageInput>,
+    #[serde(default)]
+    pub picture: Option<visual::Picture>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -66,6 +74,8 @@ pub struct Turn {
     pub citations: Vec<Citation>,
     pub analysis: Option<SentenceAnalysis>,
     pub missing: bool,
+    #[serde(default)]
+    pub skill: Option<skills::ResultView>,
 }
 
 #[derive(Clone)]
@@ -77,6 +87,8 @@ pub struct Prepared {
     pub question: String,
     pub anchors: BTreeMap<String, Anchor>,
     pub action: Action,
+    pub skill: Option<skills::Skill>,
+    pub image: Option<visual::Image>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -121,10 +133,19 @@ pub fn prepare(
     request: Request,
 ) -> Result<Prepared> {
     let question = request.question.trim();
-    if question.len() > 3000 || (question.is_empty() && matches!(request.action, Action::Ask)) {
+    if question.len() > 3000
+        || (question.is_empty() && request.skill.is_none() && matches!(request.action, Action::Ask))
+        || (request.skill.is_some() && request.scope == Scope::Nearby)
+        || ((request.image.is_some() || request.picture.is_some())
+            && request.skill != Some(skills::Skill::FigureReading))
+    {
         return Err(INVALID);
     }
-    let preferred = request.tier.unwrap_or_else(|| request.action.tier());
+    let preferred = request.tier.unwrap_or_else(|| {
+        request
+            .skill
+            .map_or_else(|| request.action.tier(), |skill| skill.definition().tier)
+    });
     let preferred_config = store.repository.setting(preferred.setting())?;
     let (tier, config): (Tier, Configuration) = match preferred_config {
         Some(config) => (preferred, config),
@@ -151,11 +172,53 @@ pub fn prepare(
     if config.profile.protocol != config::Protocol::Ollama && config.credential.is_none() {
         return Err(config::UNCONFIGURED);
     }
-    let system = format!("{INSTRUCTIONS}\n{}", request.action.instruction());
+    let is_figure = request.skill == Some(skills::Skill::FigureReading);
+    let picture = request
+        .image
+        .as_ref()
+        .map(|image| visual::Picture {
+            page_index: image.page_index,
+            region: image.region,
+        })
+        .or(request.picture);
+    let image = if config.profile.supports_images {
+        request
+            .image
+            .map(|input| visual::approve(store, document, input))
+            .transpose()?
+    } else {
+        None
+    };
+    let system = if let Some(skill) = request.skill {
+        format!(
+            "{}\n{}",
+            INSTRUCTIONS.trim_end_matches("只输出文本。"),
+            skills::instruction(skill, image.is_some())
+        )
+    } else {
+        format!("{INSTRUCTIONS}\n{}", request.action.instruction())
+    };
+    let question = if let Some(skill) = request.skill.filter(|_| question.is_empty()) {
+        skill.definition().title
+    } else {
+        question
+    };
     let mut prompt = format!("问题\n{question}\n\n参考资料\n");
-    let selection = request
-        .selection
-        .or_else(|| context.as_ref().and_then(|c| c.selected_anchor.clone()));
+    let selection = if request.selection.is_none() {
+        picture
+            .map(|picture| visual::matching_caption(store, document, picture))
+            .transpose()?
+            .flatten()
+    } else {
+        request.selection
+    };
+    let selection = selection.or_else(|| {
+        if request.skill.is_some() {
+            None
+        } else {
+            context.as_ref().and_then(|c| c.selected_anchor.clone())
+        }
+    });
     let mut anchors = BTreeMap::new();
     let mut seen = HashSet::new();
     if let Some(anchor) = selection {
@@ -164,10 +227,41 @@ pub fn prepare(
         }
         let anchor = store.resolve(&anchor)?;
         append_source(&mut prompt, &mut anchors, &mut seen, anchor, 3600);
-    } else if request.scope == Scope::Selection || !matches!(request.action, Action::Ask) {
+    } else if image.is_none()
+        && (request.scope == Scope::Selection
+            || (request.skill.is_none() && !matches!(request.action, Action::Ask)))
+    {
         return Err(crate::storage::fault(
             "AI_SELECTION",
             "请先选中文字，或使用文献问答",
+        ));
+    }
+    if let Some(image) = &image {
+        let quote = format!("用户确认的第 {} 页图像区域", image.page_index + 1);
+        let anchor = Anchor {
+            document_id: document.into(),
+            source_id: store.pdf_source(document, image.page_index)?,
+            revision: "pdf-region-1".into(),
+            block_id: String::new(),
+            start_offset: 0,
+            end_offset: quote.chars().count() as u32,
+            quote,
+            page_index: image.page_index,
+            regions: vec![image.region],
+        };
+        let label = format!("S{}", anchors.len() + 1);
+        prompt.push_str(&format!(
+            "[{label}] {} · JPEG {} × {}。\n",
+            anchor.quote, image.width, image.height
+        ));
+        anchors.insert(label, anchor);
+    } else if is_figure {
+        prompt.push_str("\n图像：无。本次仅提供文字。\n");
+    }
+    if request.skill.is_some() && anchors.is_empty() {
+        return Err(crate::storage::fault(
+            "AI_SELECTION",
+            "请选择原文或滚到有可靠文字的可见段落",
         ));
     }
     if request.scope != Scope::Selection {
@@ -242,6 +336,8 @@ pub fn prepare(
         question: question.into(),
         anchors,
         action: request.action,
+        skill: request.skill,
+        image,
     })
 }
 
@@ -274,7 +370,7 @@ fn append_source(
     prompt: &mut String,
     anchors: &mut BTreeMap<String, Anchor>,
     seen: &mut HashSet<(String, u32, u32)>,
-    anchor: Anchor,
+    mut anchor: Anchor,
     cap: usize,
 ) {
     let quote = clip(&anchor.quote, cap);
@@ -293,6 +389,10 @@ fn append_source(
         "[{id}] 第 {} 页\n{quote}\n\n",
         anchor.page_index + 1
     ));
+    if quote.len() != anchor.quote.len() {
+        anchor.end_offset = anchor.start_offset + quote.chars().count() as u32;
+        anchor.quote = quote.into();
+    }
     anchors.insert(id, anchor);
 }
 

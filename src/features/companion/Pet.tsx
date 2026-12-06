@@ -15,7 +15,17 @@ import type { Anchor, SelectedText } from "../reading-tools/anchors";
 import type { ReadingContext } from "./useReadingContext";
 import { transition } from "./state";
 import { portraits } from "./artwork";
-import type { Action, AiEvent, Preview, Scope, Turn } from "./ai";
+import type {
+  Action,
+  AiEvent,
+  ImageFeed,
+  Preview,
+  Scope,
+  Skill,
+  SkillId,
+  Turn,
+} from "./ai";
+import { SkillAnswer } from "./SkillAnswer";
 import type { Tier } from "./ModelSettings";
 
 type Running = {
@@ -28,10 +38,12 @@ export type Feed = { text: SelectedText; anchor: Anchor | null; token: number };
 export function Pet({
   context,
   feed,
+  imageFeed,
   session,
   hidden,
   setHidden,
   removeFeed,
+  removeImage,
   jump,
   onExpanded,
   suspended,
@@ -40,10 +52,12 @@ export function Pet({
 }: {
   context?: ReadingContext;
   feed?: Feed;
+  imageFeed?: ImageFeed;
   session?: string;
   hidden: boolean;
   setHidden: (hidden: boolean) => void;
   removeFeed: () => void;
+  removeImage: () => void;
   jump: (anchor: Anchor) => void;
   onExpanded: (open: boolean) => void;
   suspended: boolean;
@@ -62,6 +76,11 @@ export function Pet({
   const [answer, setAnswer] = useState("");
   const [error, setError] = useState("");
   const [attached, setAttached] = useState<Feed>();
+  const [image, setImage] = useState<ImageFeed>();
+  const [includeImage, setIncludeImage] = useState(false);
+  const [skill, setSkill] = useState<SkillId>();
+  const [skills, setSkills] = useState<Skill[]>([]);
+  const [showSkills, setShowSkills] = useState(false);
   const [action, setAction] = useState<Action>("ask");
   const [scope, setScope] = useState<Scope>("viewport");
   const [tier, setTier] = useState<Tier | "auto">("auto");
@@ -164,12 +183,45 @@ export function Pet({
     setSending(false);
     setStopping(false);
     setAttached(feed);
+    setImage(undefined);
+    setIncludeImage(false);
     setScope("selection");
     setPreview(undefined);
     setAnswer("");
     setError("");
     dispatch("open");
   }, [feed]);
+  useEffect(() => {
+    if (!imageFeed) return;
+    stop();
+    previewRequest.current++;
+    setPreparing(false);
+    setSending(false);
+    setStopping(false);
+    setAttached(undefined);
+    setImage(imageFeed);
+    setIncludeImage(false);
+    setSkill("figureReading");
+    setScope(imageFeed.anchor ? "selection" : "viewport");
+    setPreview(undefined);
+    setAnswer("");
+    setError("");
+    dispatch("open");
+  }, [imageFeed]);
+  useEffect(() => {
+    if (!showSkills || skills.length) return;
+    let live = true;
+    void invoke<Skill[]>("list_reading_skills")
+      .then((result) => {
+        if (live) setSkills(result);
+      })
+      .catch((error) => {
+        if (live) setError(errorMessage(error));
+      });
+    return () => {
+      live = false;
+    };
+  }, [showSkills, skills.length]);
   useEffect(() => {
     if (expanded) input.current?.focus({ preventScroll: true });
   }, [expanded]);
@@ -259,10 +311,20 @@ export function Pet({
         sessionId: session,
         request: {
           question,
-          action,
+          action: skill ? "ask" : action,
           scope,
           tier: tier === "auto" ? null : tier,
-          selection: attached?.anchor,
+          selection:
+            (skill === "figureReading" && image?.anchor) || attached?.anchor,
+          skill,
+          picture:
+            skill === "figureReading" && image
+              ? { pageIndex: image.image.pageIndex, region: image.image.region }
+              : undefined,
+          image:
+            skill === "figureReading" && includeImage
+              ? image?.image
+              : undefined,
           includeHistory: history,
         },
       });
@@ -404,6 +466,39 @@ export function Pet({
               </button>
             </div>
           )}
+          {skill === "figureReading" && image && (
+            <div className="pet-attachment">
+              {image.anchor && <blockquote>{image.anchor.quote}</blockquote>}
+              <div className="actions">
+                <small>第 {image.image.pageIndex + 1} 页 · 局部图像</small>
+                <button
+                  className="quiet"
+                  disabled={preparing || streaming}
+                  onClick={() => {
+                    setImage(undefined);
+                    removeImage();
+                    setIncludeImage(false);
+                    setScope("viewport");
+                    setPreview(undefined);
+                  }}
+                >
+                  移除图像
+                </button>
+              </div>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={includeImage}
+                  disabled={preparing || streaming}
+                  onChange={(event) => {
+                    setIncludeImage(event.target.checked);
+                    setPreview(undefined);
+                  }}
+                />
+                随本次请求发送此图像
+              </label>
+            </div>
+          )}
           {(turns.length > 0 || streaming || answer) && (
             <div className="pet-thread">
               {!!turns.length && (
@@ -428,6 +523,9 @@ export function Pet({
                   ),
                 )}
                 {state === "thinking" && <p role="status">等待回复…</p>}
+                {state === "streaming" && skill && !answer && (
+                  <p role="status">正在接收技能结果…</p>
+                )}
                 {answer && (
                   <p className="pet-answer" aria-live="polite">
                     {answer}
@@ -437,8 +535,64 @@ export function Pet({
             </div>
           )}
           {historyError && <p role="status">{historyError}</p>}
+          <div className="pet-skills">
+            <div className="actions">
+              <button
+                className="quiet"
+                aria-expanded={showSkills}
+                disabled={preparing || streaming}
+                onClick={() => setShowSkills(!showSkills)}
+              >
+                学术阅读技能
+              </button>
+              {skill && (
+                <button
+                  className="quiet"
+                  disabled={preparing || streaming}
+                  onClick={() => {
+                    setSkill(undefined);
+                    setIncludeImage(false);
+                    setScope(attached ? "selection" : "viewport");
+                    setPreview(undefined);
+                  }}
+                >
+                  返回问答
+                </button>
+              )}
+            </div>
+            {showSkills && (
+              <div className="skill-grid" aria-label="选择学术技能">
+                {skills.map((item) => (
+                  <button
+                    key={item.id}
+                    aria-pressed={skill === item.id}
+                    disabled={preparing || streaming}
+                    onClick={() => {
+                      setSkill(item.id);
+                      setIncludeImage(false);
+                      setScope(
+                        attached ||
+                          (item.id === "figureReading" && image?.anchor)
+                          ? "selection"
+                          : "viewport",
+                      );
+                      setPreview(undefined);
+                      setShowSkills(false);
+                    }}
+                  >
+                    {item.title}
+                  </button>
+                ))}
+              </div>
+            )}
+            {!configured && skill && (
+              <p className="skill-current">
+                {skills.find((item) => item.id === skill)?.title ?? "图表解读"}
+              </p>
+            )}
+          </div>
           <label>
-            你的问题
+            {skill ? "补充要求（可选）" : "你的问题"}
             <textarea
               ref={input}
               value={question}
@@ -454,21 +608,28 @@ export function Pet({
           </label>
           {configured && (
             <fieldset className="ai-choices" disabled={preparing || streaming}>
-              <label>
-                任务
-                <select
-                  value={action}
-                  onChange={(e) => {
-                    setAction(e.target.value as Action);
-                    setPreview(undefined);
-                  }}
-                >
-                  <option value="ask">文献问答</option>
-                  <option value="explain">术语释义</option>
-                  <option value="translate">翻译</option>
-                  <option value="analyze">句法拆解</option>
-                </select>
-              </label>
+              {skill ? (
+                <p className="skill-current">
+                  {skills.find((item) => item.id === skill)?.title ??
+                    "图表解读"}
+                </p>
+              ) : (
+                <label>
+                  任务
+                  <select
+                    value={action}
+                    onChange={(e) => {
+                      setAction(e.target.value as Action);
+                      setPreview(undefined);
+                    }}
+                  >
+                    <option value="ask">文献问答</option>
+                    <option value="explain">术语释义</option>
+                    <option value="translate">翻译</option>
+                    <option value="analyze">句法拆解</option>
+                  </select>
+                </label>
+              )}
               <label>
                 模型
                 <select
@@ -492,9 +653,12 @@ export function Pet({
                     setPreview(undefined);
                   }}
                 >
-                  {attached && <option value="selection">仅选区</option>}
+                  {(attached ||
+                    (skill === "figureReading" && image?.anchor)) && (
+                    <option value="selection">仅选区或图注</option>
+                  )}
                   <option value="viewport">选区和可见段落</option>
-                  <option value="nearby">加相邻段落与引用</option>
+                  {!skill && <option value="nearby">加相邻段落与引用</option>}
                 </select>
               </label>
               <label>
@@ -514,6 +678,23 @@ export function Pet({
             <section className="ai-preview" aria-label="发送内容预览">
               <strong>{preview.model}</strong>
               <p className="ai-address">{preview.endpoint}</p>
+              {preview.image ? (
+                <figure className="ai-image-preview">
+                  <img
+                    alt="本次将发送的 PDF 局部图像"
+                    src={preview.image.dataUrl}
+                  />
+                  <figcaption>
+                    第 {preview.image.pageIndex + 1} 页 · {preview.image.width}{" "}
+                    × {preview.image.height} · JPEG
+                  </figcaption>
+                </figure>
+              ) : (
+                skill === "figureReading" && <p>本次仅发送图注或文字。</p>
+              )}
+              {skill === "figureReading" && includeImage && !preview.image && (
+                <small>当前模型配置未启用图像输入。</small>
+              )}
               <pre>{preview.system + "\n\n" + preview.prompt}</pre>
               <small>输出上限 {preview.maxOutput} Token</small>
               <div className="actions">
@@ -537,7 +718,7 @@ export function Pet({
                   disabled={
                     preparing ||
                     !session ||
-                    (action === "ask" && !question.trim())
+                    (!skill && action === "ask" && !question.trim())
                   }
                   onClick={() => void prepare()}
                 >
@@ -624,11 +805,14 @@ function ConversationTurn({
   turn: Turn;
   jump: (anchor: Anchor) => void;
 }) {
-  const { analysis, citations } = turn;
+  const { analysis, citations, skill } = turn;
   return (
     <article className="pet-turn">
       {turn.question && <p className="pet-question">{turn.question}</p>}
-      {turn.answer && <p className="pet-answer">{turn.answer}</p>}
+      {skill && <SkillAnswer result={skill} />}
+      {turn.answer && !skill?.structured && (
+        <p className="pet-answer">{turn.answer}</p>
+      )}
       {analysis && (
         <section className="ai-analysis">
           <blockquote>{analysis.originalSentence}</blockquote>

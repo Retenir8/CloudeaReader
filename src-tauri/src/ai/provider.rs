@@ -36,13 +36,34 @@ impl LlmProvider for Compatible {
         secret: Option<&[u8]>,
     ) -> Result<RequestBuilder> {
         let profile = &plan.config.profile;
+        let user_content = plan.image.as_ref().map_or_else(
+            || json!(plan.prompt),
+            |image| {
+                json!([
+                    { "type": "text", "text": plan.prompt },
+                    { "type": "image_url", "image_url": { "url": image.data_url } }
+                ])
+            },
+        );
         let mut body = json!({
             "model": profile.model, "stream": true,
             "messages": [
                 { "role": "system", "content": plan.system },
-                { "role": "user", "content": plan.prompt }
+                { "role": "user", "content": user_content }
             ]
         });
+        if plan.skill.is_some() {
+            body["response_format"] = if profile.protocol == Protocol::Ollama
+                && plan.image.is_some()
+            {
+                json!({ "type": "json_schema", "json_schema": {
+                    "name": "figure_reading", "strict": true, "schema": super::skills::figure_schema()
+                } })
+            } else {
+                json!({ "type": "json_object" })
+            };
+            body["temperature"] = json!(0.2);
+        }
         if profile.protocol == Protocol::OpenAi
             && profile.base_url.starts_with("https://api.openai.com/")
         {
@@ -81,13 +102,24 @@ impl LlmProvider for Gemini {
         secret: Option<&[u8]>,
     ) -> Result<RequestBuilder> {
         let key = secret.ok_or(AUTH)?;
+        let mut parts = vec![json!({ "text": plan.prompt })];
+        if let Some(image) = &plan.image {
+            parts.push(
+                json!({ "inlineData": { "mimeType": "image/jpeg", "data": image.base64() } }),
+            );
+        }
+        let mut generation = json!({ "maxOutputTokens": MAX_OUTPUT });
+        if plan.skill.is_some() {
+            generation["responseMimeType"] = json!("application/json");
+            generation["temperature"] = json!(0.2);
+        }
         Ok(client
             .post(plan.config.profile.endpoint())
             .header("x-goog-api-key", key)
             .json(&json!({
                 "system_instruction": {"parts":[{"text":plan.system}]},
-                "contents": [{"role":"user","parts":[{"text":plan.prompt}]}],
-                "generationConfig": {"maxOutputTokens":MAX_OUTPUT}
+                "contents": [{"role":"user","parts":parts}],
+                "generationConfig": generation
             })))
     }
     fn chunk(&self, event: &Value) -> Chunk {

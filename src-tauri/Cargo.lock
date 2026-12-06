@@ -567,6 +567,7 @@ dependencies = [
 name = "cloudea-reader"
 version = "1.0.0-rc.1"
 dependencies = [
+ "base64 0.22.1",
  "chacha20poly1305",
  "dom_query",
  "futures-util",

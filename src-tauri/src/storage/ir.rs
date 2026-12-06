@@ -132,7 +132,7 @@ pub struct Selection {
 }
 
 impl Store {
-    pub(super) fn pdf_source(&self, id: &str, page: u32) -> Result<String> {
+    pub fn pdf_source(&self, id: &str, page: u32) -> Result<String> {
         self.repository.0.query_row(
             "SELECT document_sources.id FROM document_sources JOIN documents ON documents.id=document_id
              WHERE document_id=?1 AND pages>?2", params![id,page], |r| r.get(0),

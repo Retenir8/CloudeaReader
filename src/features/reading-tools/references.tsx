@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useRef, useState } from "react";
+import type { ImageFeed, ImageInput } from "../companion/ai";
 import type { PDFDocumentProxy, RenderTask } from "pdfjs-dist";
 import type { Anchor, Rect } from "./anchors";
 import { errorMessage } from "../../services/ipc";
@@ -142,10 +143,12 @@ function RegionImage({
   pdf,
   pageIndex,
   region,
+  useImage,
 }: {
   pdf: PDFDocumentProxy;
   pageIndex: number;
   region: Rect;
+  useImage?: (image: ImageInput) => void;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [status, setStatus] = useState("正在渲染…");
@@ -191,10 +194,32 @@ function RegionImage({
       task?.cancel();
     };
   }, [pdf, pageIndex, region]);
+  function captureImage() {
+    const source = canvas.current;
+    if (!source || !useImage || status) return;
+    const factor = Math.min(1, 1120 / Math.max(source.width, source.height));
+    const cropped = document.createElement("canvas");
+    cropped.width = Math.round(source.width * factor);
+    cropped.height = Math.round(source.height * factor);
+    const drawing = cropped.getContext("2d");
+    if (!drawing) return;
+    drawing.fillStyle = "white";
+    drawing.fillRect(0, 0, cropped.width, cropped.height);
+    drawing.drawImage(source, 0, 0, cropped.width, cropped.height);
+    let dataUrl = cropped.toDataURL("image/jpeg", 0.84);
+    if (dataUrl.length > 500_000)
+      dataUrl = cropped.toDataURL("image/jpeg", 0.6);
+    useImage({ dataUrl, pageIndex, region });
+  }
   return (
     <>
       <canvas ref={canvas} hidden={!!status} aria-label="PDF 局部预览" />
       {status && <p role="status">{status}</p>}
+      {useImage && !status && (
+        <button className="quiet" onClick={captureImage}>
+          请金毛解读图表
+        </button>
+      )}
     </>
   );
 }
@@ -214,6 +239,7 @@ export function ReferencePreview({
   gutter,
   cache,
   pane,
+  reviewImage,
 }: {
   id: string;
   trigger: Trigger;
@@ -229,6 +255,7 @@ export function ReferencePreview({
   gutter: number;
   cache: Map<string, Target | null>;
   pane?: DOMRect;
+  reviewImage?: (image: ImageFeed) => void;
 }) {
   const [target, setTarget] = useState(() => cache.get(trigger.key));
   const [error, setError] = useState("");
@@ -325,6 +352,10 @@ export function ReferencePreview({
           pdf={pdf}
           pageIndex={picture.pageIndex}
           region={picture.region}
+          useImage={
+            reviewImage &&
+            ((image) => reviewImage({ image, anchor: target?.anchor }))
+          }
         />
       )}
       {trigger.picture ? (

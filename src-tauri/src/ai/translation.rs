@@ -156,6 +156,8 @@ pub fn prepare(
             question: String::new(),
             anchors: BTreeMap::new(),
             action: Action::Translate,
+            skill: None,
+            image: None,
         };
         batches.push(Batch {
             plan,

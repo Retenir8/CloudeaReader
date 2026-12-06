@@ -7,6 +7,7 @@ import { checkRealTranslation } from "./research-translation.mjs";
 import { checkAnnotatedExport } from "./research-export.mjs";
 import { checkResearchTabs } from "./research-tabs.mjs";
 import { checkResearchOcr } from "./research-ocr.mjs";
+import { checkReadingSkills } from "./research-skills.mjs";
 
 export async function checkReaderRefinements({
   read,
@@ -18,6 +19,10 @@ export async function checkReaderRefinements({
 }) {
   if (process.env.CLOUDEA_SMOKE_OCR_ONLY === "1") {
     await checkResearchOcr({ read, send, waitFor, click, ipc });
+    return;
+  }
+  if (process.env.CLOUDEA_SMOKE_SKILLS_ONLY === "1") {
+    await checkReadingSkills({ read, send, waitFor, click, ipc });
     return;
   }
   await checkResearchSearch({ read, send, waitFor, click, ipc, card });
@@ -344,5 +349,27 @@ export async function checkReaderRefinements({
     server.closeAllConnections();
     server.close();
   }
+  await click("← 返回书架");
+  await click("返回阅读标签");
+  await waitFor(() => read("!!document.querySelector('.pet-body')"));
+  await read("document.querySelector('.pet-body').click()");
+  await click("学术阅读技能", "document.querySelector('.pet-bubble')");
+  await waitFor(() =>
+    read("document.querySelectorAll('.skill-grid button').length === 8"),
+  );
+  await click("方法分析", "document.querySelector('.skill-grid')");
+  assert.equal(
+    await read("document.querySelector('.skill-current')?.textContent.trim()"),
+    "方法分析",
+  );
+  assert.ok(
+    await read(
+      "document.querySelector('.pet-bubble')?.textContent.includes('配置 AI 模型')",
+    ),
+  );
+  await read(
+    "document.querySelector('.pet-bubble header button[aria-label]').click()",
+  );
   await checkResearchOcr({ read, send, waitFor, click, ipc });
+  await checkReadingSkills({ read, send, waitFor, click, ipc });
 }
