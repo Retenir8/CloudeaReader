@@ -11,6 +11,7 @@ pub mod references;
 pub mod search;
 mod settings;
 pub mod statistics;
+pub mod translations;
 pub mod vocabulary;
 pub use blob::Blobs;
 pub use database::Repository;

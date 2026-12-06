@@ -145,3 +145,11 @@ Windows 全量回归、Clippy、前端 lint 和 Tauri 调试构建通过。旧�
 Windows 专项用真实 PDF 验证目录层级和定位、IR 标题、浮层开关时视口尺寸和位置不变、目录及 PDF 查找后的前进／后退、书签新增和重命名、重开后跳转及删除、关闭保存后清理恢复的历史。SQLCipher 单测验证旧锚点回退、加密资料库重开和删除文献时的记录清理。Rust 36 项及前端 5 项通过，2 项联网测试按默认忽略。
 
 Windows 完整桌面回归、Tauri 调试构建、前端 lint 和 Clippy 通过。测试资料库从 011 升到 012 后重新打开原 PDF 并恢复第 64 页。已核对实际阅读历史浮层截图。
+
+## Research Extension · R3 双语翻译（DONE）
+
+原版在翻译浮层保留原 PDF，重排在原文下显示可回溯的逐段译文，无发送时保持现有正文位置。用户可选段落、章节、选区或预算内全文，核对模型、端点、系统提示和每批原文后启动。迁移 013 的 SQLCipher 缓存含源修订、原文、目标语言、模型配置、术语表和提示词版本的缓存键。可单独编辑或清理译文。段落 ID、原文数字、常见单位、引文及可识别的公式字面量经过校验，校验失败只显示状态。
+
+在 Windows WebView2 使用回环 llama.cpp `b13024` 与官方 Qwen2.5-1.5B-Instruct Q4_K_M，真实执行英译中和中译英。测试中文 PDF 的 95% 保持原样，检查分批确认、停止、缓存重开、用户修订、切换模型配置缓存隔离、纯离线缓存读取和重排双语截图。实际商业模型尚未验收。Rust 37 项和前端 5 项通过，2 项联网测试默认忽略。[本地测试运行时](https://github.com/ggml-org/llama.cpp/releases) [模型文件](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/blob/main/qwen2.5-1.5b-instruct-q4_k_m.gguf)
+
+Windows 完整桌面回归、Tauri 调试构建、Clippy 与前端 lint 通过。012 测试资料库升级至 013 后可打开原 PDF 并恢复第 64 页。

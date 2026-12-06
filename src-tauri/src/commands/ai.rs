@@ -17,7 +17,8 @@ use zeroize::Zeroizing;
 #[derive(Default)]
 pub(crate) struct SessionAi {
     preview: Option<(Uuid, Instant, Prepared)>,
-    active: Option<(Uuid, AbortHandle)>,
+    pub(crate) active: Option<(Uuid, AbortHandle)>,
+    pub(crate) translation: Option<(Uuid, Instant, Vec<ai::translation::Batch>)>,
 }
 impl Drop for SessionAi {
     fn drop(&mut self) {

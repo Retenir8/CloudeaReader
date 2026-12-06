@@ -795,7 +795,7 @@
   position: absolute;
   left: 50%;
   transform: translateX(-50%);
-  max-width: calc(100vw - 570px);
+  max-width: calc(100vw - 620px);
   overflow: hidden;
   text-overflow: ellipsis;
   pointer-events: none;
@@ -899,6 +899,85 @@
   margin-inline: 4px;
   font-size: 12px;
   color: var(--muted);
+}
+.editorial .translation-dialog {
+  width: min(580px, calc(100vw - 32px));
+  max-height: min(86vh, 860px);
+  padding: 16px 20px 20px;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--ink);
+  overflow: auto;
+}
+.translation-dialog::backdrop {
+  background: #17171755;
+}
+.translation-dialog header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0;
+  border: 0;
+}
+.translation-dialog h2 {
+  margin: 0;
+  font: 650 18px/1.4 var(--ui);
+}
+.translation-dialog fieldset {
+  padding: 12px 0;
+  border: none;
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(128px, 1fr));
+  gap: 8px;
+}
+.translation-dialog label {
+  display: grid;
+  gap: 4px;
+}
+.translation-glossary {
+  grid-column: 1 / -1;
+}
+.translation-dialog pre,
+.translation-dialog > p {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.translation-dialog pre {
+  padding: 8px;
+  background: var(--soft);
+  font-size: 12px;
+  max-height: 210px;
+  overflow: auto;
+}
+.translation-dialog details {
+  padding-block: 6px;
+  border-top: 1px solid var(--border);
+}
+.translation-dialog .actions {
+  justify-content: flex-end;
+  padding-block: 8px;
+}
+.translation-result {
+  padding-block: 8px;
+  border-top: 1px solid var(--border);
+}
+.translation-result textarea {
+  width: 100%;
+}
+.editorial .reflow p.bilingual-translation,
+.editorial .reflow button.bilingual-missing {
+  position: static;
+  display: block;
+  margin: 6px 0 0;
+  border-inline-start: 2px solid var(--border);
+  padding-inline-start: 11px;
+  font: 14px/1.85 var(--ui);
+  color: var(--muted);
+}
+.editorial .reflow button.bilingual-missing {
+  color: var(--accent);
 }
 .editorial .document-find {
   position: fixed;

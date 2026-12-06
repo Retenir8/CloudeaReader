@@ -16,6 +16,11 @@ import type {
 } from "pdfjs-dist/web/pdf_viewer.mjs";
 import { DocumentFind } from "../../features/reading-tools/DocumentFind";
 import {
+  TranslationDialog,
+  type Translation,
+  type TranslationSource,
+} from "../../features/reading-tools/TranslationDialog";
+import {
   ReaderNavigation,
   type NavigationTab,
 } from "../../features/reading-tools/ReaderNavigation";
@@ -96,6 +101,63 @@ export function Preview({
 }) {
   const [reflow, setReflow] = useState(false);
   const [flowFont, setFlowFont] = useState(19);
+  const [translationSource, setTranslationSource] =
+    useState<TranslationSource>();
+  const [bilingual, setBilingual] = useState(false);
+  const [translation, setTranslation] = useState<{
+    group: string;
+    records: Translation[];
+  }>({ group: "", records: [] });
+  const translationViewport = useRef<{ id: string; y: number } | undefined>(
+    undefined,
+  );
+  function markTranslationViewport() {
+    const paragraph = reflow ? visibleFlow() : undefined;
+    translationViewport.current = paragraph?.dataset.block
+      ? {
+          id: paragraph.dataset.block,
+          y: paragraph.getBoundingClientRect().top,
+        }
+      : undefined;
+  }
+  useLayoutEffect(() => {
+    const before = translationViewport.current;
+    translationViewport.current = undefined;
+    if (!before) return;
+    const element = root.current?.querySelector<HTMLElement>(
+      `.reflow [data-block="${CSS.escape(before.id)}"]`,
+    );
+    const host = element?.closest<HTMLElement>(".reflow");
+    if (host && element)
+      host.scrollTop += element.getBoundingClientRect().top - before.y;
+  }, [bilingual, translation]);
+  function translateSource(selected?: SelectedText, block?: Block) {
+    const visible = reflow ? visibleFlow() : undefined;
+    setTranslationSource({
+      pageIndex: selected?.pageIndex ?? block?.pageIndex ?? page - 1,
+      blockId: selected?.blockId ?? block?.id ?? visible?.dataset.block,
+      selection: selected,
+    });
+    if (find) closeFind();
+    if (navTab) closeNavigation();
+    setMenu(false);
+    clearSelection();
+  }
+  function updateTranslations(group: string, records: Translation[]) {
+    markTranslationViewport();
+    setBilingual(true);
+    setTranslation((old) => ({
+      group,
+      records: [
+        ...(old.group === group
+          ? old.records.filter(
+              (item) => !records.some((newItem) => newItem.key === item.key),
+            )
+          : []),
+        ...records,
+      ],
+    }));
+  }
   const flowZoomAnchor = useRef<
     { block: HTMLElement; fraction: number; y: number } | undefined
   >(undefined);
@@ -979,6 +1041,8 @@ export function Preview({
           setFont={setFlowFont}
           findHits={findHits}
           currentFind={currentFind}
+          translations={bilingual ? translation.records : undefined}
+          translateBlock={(block) => translateSource(undefined, block)}
           initialY={(() => {
             const el = host.current?.querySelector<HTMLElement>(
               `[data-page-number="${page}"]`,
@@ -1049,6 +1113,23 @@ export function Preview({
           导航
         </button>
         <button
+          title="中英双语"
+          aria-label="中英双语"
+          disabled={!pet.session}
+          aria-pressed={bilingual && reflow}
+          onClick={() => {
+            if (bilingual && reflow) {
+              markTranslationViewport();
+              setBilingual(false);
+            } else if (reflow && translation.records.length) {
+              markTranslationViewport();
+              setBilingual(true);
+            } else translateSource();
+          }}
+        >
+          中 / EN
+        </button>
+        <button
           aria-label="新增书签"
           title="新增书签"
           onPointerDown={() => {
@@ -1114,6 +1195,18 @@ export function Preview({
           bookmarkJump={bookmarkJump}
           historyJump={historyJump}
           save={saveBookmark}
+        />
+      )}
+      {translationSource && pet.session && (
+        <TranslationDialog
+          sessionId={pet.session}
+          source={translationSource}
+          close={() => setTranslationSource(undefined)}
+          update={updateTranslations}
+          clear={() => {
+            markTranslationViewport();
+            setTranslation({ group: "", records: [] });
+          }}
         />
       )}
       <output
@@ -1264,6 +1357,7 @@ export function Preview({
         <SelectionTools
           key={JSON.stringify(selection.text)}
           id={paper.id}
+          translate={pet.session ? translateSource : undefined}
           selected={selection}
           ask={(text) => void askPet(text)}
           close={clearSelection}

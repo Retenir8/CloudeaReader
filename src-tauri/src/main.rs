@@ -45,6 +45,9 @@ mod store_commands;
 #[cfg(debug_assertions)]
 use serde::Serialize;
 use store_commands::*;
+#[path = "commands/translation.rs"]
+mod translation_commands;
+use translation_commands::*;
 #[cfg(debug_assertions)]
 use tauri::ipc::Channel;
 use tauri::Manager;
@@ -189,6 +192,10 @@ fn main() {
             send_ai,
             get_ai_conversation,
             cancel_ai,
+            preview_translation,
+            start_translation,
+            edit_cached_translation,
+            clear_translation_cache,
             reading_tick,
             reading_statistics,
             set_reading_idle,

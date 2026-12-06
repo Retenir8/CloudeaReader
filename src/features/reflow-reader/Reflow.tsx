@@ -9,6 +9,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { errorMessage } from "../../services/ipc";
 import type { Mention, ReferenceTrigger } from "../reading-tools/references";
 import type { SearchHit } from "../reading-tools/search";
+import type { Translation } from "../reading-tools/TranslationDialog";
 export interface Block {
   id: string;
   pageIndex: number;
@@ -43,6 +44,8 @@ export function Reflow({
   setFont,
   findHits,
   currentFind,
+  translations,
+  translateBlock,
 }: {
   id: string;
   page: number;
@@ -61,6 +64,8 @@ export function Reflow({
   setFont: (size: number) => void;
   findHits: SearchHit[];
   currentFind?: SearchHit;
+  translations?: Translation[];
+  translateBlock: (block: Block) => void;
 }) {
   const section = useRef<HTMLElement>(null),
     sentinel = useRef<HTMLDivElement>(null),
@@ -209,34 +214,62 @@ export function Reflow({
                 第 {entry.page} 页 · {entry.status}
               </p>
             )}
-            {entry.blocks.map((b) => (
-              <div
-                key={b.id}
-                data-block={b.id}
-                data-page={b.pageIndex}
-                className={"ir-" + b.kind}
-              >
-                <p data-reflow-text>
-                  <References
-                    text={b.text}
-                    searchRanges={findHits.filter(
-                      (hit) => hit.anchor?.blockId === b.id,
-                    )}
-                    currentFind={currentFind}
-                    mentions={entry.mentions.filter((m) => m.blockId === b.id)}
-                    open={onReference}
-                    leave={leaveReference}
-                  />
-                </p>
-                <button
-                  title="定位原文"
-                  aria-label="定位原文"
-                  onClick={() => original(b)}
+            {entry.blocks.map((b) => {
+              const translated = translations?.find(
+                (record) =>
+                  record.anchor.blockId === b.id &&
+                  record.anchor.startOffset === 0 &&
+                  record.anchor.endOffset === Array.from(b.text).length,
+              );
+              return (
+                <div
+                  key={b.id}
+                  data-block={b.id}
+                  data-page={b.pageIndex}
+                  className={"ir-" + b.kind}
                 >
-                  ↗
-                </button>
-              </div>
-            ))}
+                  <p data-reflow-text>
+                    <References
+                      text={b.text}
+                      searchRanges={findHits.filter(
+                        (hit) => hit.anchor?.blockId === b.id,
+                      )}
+                      currentFind={currentFind}
+                      mentions={entry.mentions.filter(
+                        (m) => m.blockId === b.id,
+                      )}
+                      open={onReference}
+                      leave={leaveReference}
+                    />
+                  </p>
+                  <button
+                    title="定位原文"
+                    aria-label="定位原文"
+                    onClick={() => original(b)}
+                  >
+                    ↗
+                  </button>
+                  {translated ? (
+                    <p
+                      className="bilingual-translation"
+                      lang={translated.language === "zh" ? "zh-CN" : "en"}
+                    >
+                      {translated.edited ?? translated.translation}
+                    </p>
+                  ) : (
+                    translations &&
+                    (b.kind === "paragraph" || b.kind === "heading") && (
+                      <button
+                        className="quiet bilingual-missing"
+                        onClick={() => translateBlock(b)}
+                      >
+                        翻译本段
+                      </button>
+                    )
+                  )}
+                </div>
+              );
+            })}
           </section>
         ))}
         <div ref={sentinel} aria-hidden="true" />

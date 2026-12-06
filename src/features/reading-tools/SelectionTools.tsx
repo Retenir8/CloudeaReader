@@ -15,6 +15,7 @@ export function SelectionTools({
   highlight,
   annotate,
   previewVisual,
+  translate,
 }: {
   id: string;
   selected: Capture;
@@ -23,6 +24,7 @@ export function SelectionTools({
   highlight: (color: Color) => void;
   annotate: () => void;
   previewVisual?: { label: string; open: () => void };
+  translate?: (text: SelectedText) => void;
 }) {
   const [result, setResult] = useState<Definition | null>();
   const [status, setStatus] = useState("");
@@ -115,6 +117,9 @@ export function SelectionTools({
             <button aria-label="关闭划词工具" onClick={close}>
               关闭
             </button>
+            {translate && (
+              <button onClick={() => translate(selected.text)}>翻译</button>
+            )}
           </div>
           {status && <div role="status">{status}</div>}
           {result === null && <p>本地词典无匹配词条</p>}

@@ -110,3 +110,9 @@ list_annotations、create_annotation、update_annotation、delete_annotation 基
 原版内建目录通过 PDF.js 读取并解析内部目的地。`list_outline({document})` 返回现有 IR 中可信章节标题及原文锚点，供缺少内建目录时使用。`list_bookmarks({document})` 返回按页排序的书签和定位状态。`create_bookmark({document,input})` 接收书签名、PDF 位置及可选选区，Rust 校验同源后创建。`update_bookmark({document,id,name})`、`delete_bookmark({document,id})` 均检查文献归属。
 
 `get_navigation_history({document})` 返回保存开关和记录。`save_navigation_history({document,history})` 只在开启保存时提交最多 100 条离散跳转。传 `null` 关闭并清理保存的历史。来源变化时旧记录回退到可验证的位置，连续滚动沿用原阅读进度存储。
+
+## Research Extension · R3 中英翻译
+
+`preview_translation({sessionId,request})` 根据会话中的原文构造预览。`request` 包含 `scope`（`selection`、`paragraph`、`section`、`document`）、`pageIndex`、可选的 `blockId` 或 `selection`、`language`（`zh`、`en`）、`tier` 和 `glossary`。响应显示目标服务、模型、系统提示、实际分批消息及缓存命中。待发送范围超预算时提示缩小范围。缓存可在禁止联网时读取。
+
+`start_translation({sessionId,previewId,events})` 消费三分钟内的一次性预览。每批发送前重新检查 BYOK 配置和授权。Channel 提供批次进度、增量、已保存结果、失败和取消。`cancel_ai({sessionId,requestId})` 终止当前及后续批次。SQLCipher 缓存按来源修订、文本、目标语言、模型配置、术语表和提示词版本区分。`edit_cached_translation` 单独保存用户修订，`clear_translation_cache` 清理当前文献译文。
