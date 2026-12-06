@@ -49,6 +49,7 @@ export function Pet({
   suspended,
   closeRef,
   shortcut,
+  openReport,
 }: {
   context?: ReadingContext;
   feed?: Feed;
@@ -63,6 +64,7 @@ export function Pet({
   suspended: boolean;
   closeRef: Ref<() => void>;
   shortcut: string;
+  openReport: () => void;
 }) {
   const [state, dispatch] = useReducer(transition, "idle");
   const [sending, setSending] = useState(false);
@@ -590,6 +592,13 @@ export function Pet({
                 {skills.find((item) => item.id === skill)?.title ?? "图表解读"}
               </p>
             )}
+            <button
+              className="quiet"
+              disabled={preparing || streaming || !session}
+              onClick={openReport}
+            >
+              单篇论文精读报告
+            </button>
           </div>
           <label>
             {skill ? "补充要求（可选）" : "你的问题"}

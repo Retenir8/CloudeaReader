@@ -60,6 +60,7 @@ import {
 import { useDocumentIndex } from "../../features/reading-tools/useDocumentIndex";
 import { OcrLayer, useOcrPages } from "../../features/reading-tools/OcrLayer";
 import { OcrPanel } from "../../features/reading-tools/OcrPanel";
+import { ReadingReport } from "../../features/reading-tools/ReadingReport";
 import { Pet, type Feed } from "../../features/companion/Pet";
 import type { ImageFeed } from "../../features/companion/ai";
 import {
@@ -117,6 +118,8 @@ export function Preview({
   const [flowFont, setFlowFont] = useState(entry.current?.flowFont ?? 19);
   const [exporting, setExporting] = useState(false);
   const [ocrOpen, setOcrOpen] = useState(false);
+  const [report, setReport] = useState<"panel" | "source">();
+  const reportSession = useRef<string | undefined>(undefined);
   const [translationSource, setTranslationSource] =
     useState<TranslationSource>();
   const [bilingual, setBilingual] = useState(false);
@@ -664,6 +667,31 @@ export function Preview({
     setIndexRequested(true);
     setOcrOpen(true);
   }
+  function openReport() {
+    if (!active || !pet.session) return;
+    reportSession.current = pet.session;
+    if (find) closeFind();
+    if (navTab) closeNavigation();
+    setMenu(false);
+    setOcrOpen(false);
+    setIndexRequested(true);
+    reference.close();
+    closeChat.current?.();
+    setReport("panel");
+  }
+  async function reportSource(anchor: Anchor, region?: Rect) {
+    try {
+      const resolved = await invoke<Anchor>("resolve_anchor", { anchor });
+      if (resolved.documentId !== paper.id) return false;
+      setReport("source");
+      if (region)
+        goTo(resolved.pageIndex, region, [region], "精读报告的架构图");
+      else jumpToAnchor(resolved, "精读报告的原文证据");
+      return true;
+    } catch {
+      return false;
+    }
+  }
   function refreshOcr() {
     ocr.refresh();
     if (reflow) {
@@ -988,7 +1016,7 @@ export function Preview({
     // Reader sessions remount when the paper changes.
   }, [paper, initialAnchor]);
   const readerKey = useEffectEvent((e: KeyboardEvent) => {
-    if (!active || e.defaultPrevented) return;
+    if (!active || e.defaultPrevented || report === "panel") return;
     if (matchesShortcut(e, shortcuts.fullscreen)) {
       e.preventDefault();
       if (!e.repeat) void full();
@@ -1339,6 +1367,36 @@ export function Preview({
           close={() => setOcrOpen(false)}
         />
       )}
+      {report && reportSession.current && (
+        <ReadingReport
+          title={paper.title}
+          total={pages}
+          ready={index.ready}
+          message={index.message}
+          session={pet.session ?? reportSession.current}
+          pdf={pdf}
+          picture={
+            imageFeed?.image && {
+              pageIndex: imageFeed.image.pageIndex,
+              region: imageFeed.image.region,
+            }
+          }
+          visible={active && report === "panel"}
+          close={() => setReport(undefined)}
+          jump={reportSource}
+          onDirty={(dirty) => {
+            if (view) view.draft = dirty;
+          }}
+        />
+      )}
+      {active && report === "source" && (
+        <button
+          className="report-return quiet"
+          onClick={() => setReport("panel")}
+        >
+          返回精读报告
+        </button>
+      )}
       <output
         className="reader-position"
         aria-label={reflow ? "重排页码" : "原版页码"}
@@ -1676,9 +1734,11 @@ export function Preview({
             !!editor ||
             !!framing ||
             ocrOpen ||
+            report === "panel" ||
             (split && (!!navTab || !!reference.shown))
           }
           closeRef={closeChat}
+          openReport={openReport}
           jump={(anchor) => {
             void invoke<Anchor>("resolve_anchor", { anchor })
               .then((resolved) => jumpToAnchor(resolved, "金毛回答的原文证据"))

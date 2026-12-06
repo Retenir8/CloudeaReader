@@ -370,9 +370,14 @@ mod tests {
                     },
                 )
                 .unwrap();
-            store.repository.0.execute_batch(
-                "DROP TABLE ocr_pages; DELETE FROM schema_migrations WHERE version=14; PRAGMA user_version=13;",
-            ).unwrap();
+            store
+                .repository
+                .0
+                .execute_batch(
+                    "DROP TABLE reading_report_drafts; DROP TABLE ocr_pages;
+                 DELETE FROM schema_migrations WHERE version>13; PRAGMA user_version=13;",
+                )
+                .unwrap();
             let source = store.pdf_source(&doc.id, 0).unwrap();
             (doc.id, source)
         };

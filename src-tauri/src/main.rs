@@ -37,7 +37,10 @@ use license_commands::*;
 mod probes;
 #[path = "library/remote.rs"]
 mod remote;
+#[path = "commands/reports.rs"]
+mod report_commands;
 use library_commands::*;
+use report_commands::*;
 #[path = "commands/marks.rs"]
 mod marks_commands;
 use marks_commands::*;
@@ -208,6 +211,11 @@ fn main() {
             test_ai_profile,
             prepare_ai,
             list_reading_skills,
+            list_reading_report_drafts,
+            create_reading_report_draft,
+            get_reading_report_draft,
+            save_reading_report_notes,
+            delete_reading_report_draft,
             send_ai,
             get_ai_conversation,
             cancel_ai,

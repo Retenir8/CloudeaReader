@@ -9,6 +9,7 @@ pub mod library;
 pub mod ocr;
 pub mod reading;
 pub mod references;
+pub mod reports;
 pub mod search;
 mod settings;
 pub mod statistics;

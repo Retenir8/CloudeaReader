@@ -8,6 +8,7 @@ import { checkAnnotatedExport } from "./research-export.mjs";
 import { checkResearchTabs } from "./research-tabs.mjs";
 import { checkResearchOcr } from "./research-ocr.mjs";
 import { checkReadingSkills } from "./research-skills.mjs";
+import { checkReadingReport } from "./research-report.mjs";
 
 export async function checkReaderRefinements({
   read,
@@ -17,6 +18,10 @@ export async function checkReaderRefinements({
   ipc,
   card,
 }) {
+  if (process.env.CLOUDEA_SMOKE_REPORT_ONLY === "1") {
+    await checkReadingReport({ read, send, waitFor, click, ipc });
+    return;
+  }
   if (process.env.CLOUDEA_SMOKE_OCR_ONLY === "1") {
     await checkResearchOcr({ read, send, waitFor, click, ipc });
     return;

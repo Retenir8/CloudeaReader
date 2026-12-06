@@ -139,7 +139,7 @@ export function referenceUnderPointer(
   }
 }
 
-function RegionImage({
+export function RegionImage({
   pdf,
   pageIndex,
   region,
