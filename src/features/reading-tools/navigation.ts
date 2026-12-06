@@ -21,6 +21,17 @@ export type Snapshot = {
 };
 export type Location = { label: string; at: number; point?: Snapshot };
 type History = { entries: Location[]; cursor: number };
+export type FindDraft = {
+  open: boolean;
+  query: string;
+  options: { caseSensitive: boolean; entireWord: boolean };
+};
+export type ReaderView = {
+  point?: Snapshot;
+  history?: History;
+  search?: FindDraft;
+  draft?: boolean;
+};
 
 export type Bookmark = {
   id: string;
@@ -96,8 +107,10 @@ export async function pdfOutline(pdf: PDFDocumentProxy) {
 
 const writes = new Map<string, Promise<void>>();
 
-export function useNavigationHistory(document: string) {
-  const [view, setView] = useState<History>({ entries: [], cursor: 0 });
+export function useNavigationHistory(document: string, tab?: ReaderView) {
+  const [view, setView] = useState<History>(
+    () => tab?.history ?? { entries: [], cursor: 0 },
+  );
   const current = useRef(view);
   const [keep, setKeep] = useState<boolean>();
   const enabled = useRef(false);
@@ -149,6 +162,7 @@ export function useNavigationHistory(document: string) {
   function set(history: History) {
     current.current = history;
     setView(history);
+    if (tab) tab.history = history;
     if (enabled.current) persist(history);
   }
   function remember(

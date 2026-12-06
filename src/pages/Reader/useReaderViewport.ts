@@ -21,14 +21,15 @@ export function useReaderViewport(
         if (content) resize.observe(content);
       }
       const box = content?.getBoundingClientRect();
-      const width = element!.clientWidth;
-      const left = Math.floor(box?.left ?? 0);
+      const pane = element!.getBoundingClientRect();
+      const width = pane.width;
+      const left = box ? Math.floor(box.left - pane.left) : 0;
       const chatSpace = width >= 1440 ? 312 : width >= 1240 ? 288 : 280;
       const docked =
         !!box &&
         width >= 1180 &&
         left >= 248 &&
-        width - Math.ceil(box.right) >= chatSpace;
+        pane.right - Math.ceil(box.right) >= chatSpace;
       setGutter((old) =>
         old.left === left && old.docked === docked ? old : { left, docked },
       );

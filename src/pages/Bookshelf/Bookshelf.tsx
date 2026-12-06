@@ -15,7 +15,7 @@ import {
   PlacementEditor,
   type Edit,
 } from "../../features/library/Organization";
-import { Preview } from "../Reader/Preview";
+import { ReaderWorkspace, type ReaderTab } from "../Reader/Workspace";
 import { LibraryHits } from "../../features/reading-tools/LibraryHits";
 import { WordBook } from "../../features/reading-tools/WordBook";
 import type { Anchor } from "../../features/reading-tools/anchors";
@@ -73,7 +73,8 @@ export function Bookshelf({ diagnostics }: { diagnostics?: () => void }) {
   const [view, setView] = useState<PageView>("library");
   const heading = useRef<HTMLHeadingElement>(null);
   const [opened, setOpened] = useState<Paper | null>(null);
-  const [initialAnchor, setInitialAnchor] = useState<Anchor>();
+  const [tabs, setTabs] = useState<ReaderTab[]>([]);
+  const lastOpened = useRef<string | undefined>(undefined);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [working, setWorking] = useState(false);
@@ -360,12 +361,47 @@ export function Bookshelf({ diagnostics }: { diagnostics?: () => void }) {
   async function deletePaper(paper: Paper) {
     try {
       await invoke("delete_document", { id: paper.id, keep });
+      setTabs((old) => old.filter((tab) => tab.paper.id !== paper.id));
       setModal(null);
       setSelected((ids) => ids.filter((id) => id !== paper.id));
       reload();
     } catch (e) {
       setModal(null);
       setError(errorMessage(e));
+    }
+  }
+  function openReader(paper: Paper, anchor?: Anchor) {
+    setTabs((old) => {
+      const existing = old.find((tab) => tab.paper.id === paper.id);
+      if (existing)
+        return anchor
+          ? old.map((tab) =>
+              tab === existing
+                ? { ...tab, anchor, view: { ...tab.view, point: undefined } }
+                : tab,
+            )
+          : old;
+      return [...old, { paper, anchor, view: {} }];
+    });
+    lastOpened.current = paper.id;
+    setOpened(paper);
+  }
+  function focusReader(id: string) {
+    const target = tabs.find((tab) => tab.paper.id === id);
+    if (target) {
+      lastOpened.current = id;
+      setOpened(target.paper);
+    }
+  }
+  function closeReader(id: string, next?: string) {
+    const remaining = tabs.filter((tab) => tab.paper.id !== id);
+    setTabs(remaining);
+    if (opened?.id === id || next) {
+      const nextTab =
+        remaining.find((tab) => tab.paper.id === next) ?? remaining[0];
+      lastOpened.current = nextTab?.paper.id;
+      setOpened(nextTab?.paper ?? null);
+      if (!nextTab) reload();
     }
   }
   async function openById(id: string, anchor?: Anchor) {
@@ -375,9 +411,8 @@ export function Bookshelf({ diagnostics }: { diagnostics?: () => void }) {
         id,
       });
       if (!paper.bytes) throw new Error("原文已不在书架");
-      setInitialAnchor(anchor);
       setModal(null);
-      setOpened(paper);
+      openReader(paper, anchor);
     } catch (e) {
       setModal(null);
       setError(errorMessage(e));
@@ -385,14 +420,15 @@ export function Bookshelf({ diagnostics }: { diagnostics?: () => void }) {
   }
   if (opened)
     return (
-      <Preview
-        key={opened.id}
-        paper={opened}
-        initialAnchor={initialAnchor}
+      <ReaderWorkspace
+        tabs={tabs}
+        focused={opened.id}
+        select={focusReader}
+        add={openReader}
+        remove={closeReader}
         shortcuts={shortcuts}
         back={() => {
           setOpened(null);
-          setInitialAnchor(undefined);
           setView("library");
           reload();
         }}
@@ -486,6 +522,19 @@ export function Bookshelf({ diagnostics }: { diagnostics?: () => void }) {
         <div className="shelf-content">
           <div className="shelf-title">
             <h1>我的文献</h1>
+            {tabs.length > 0 && (
+              <button
+                className="quiet shelf-resume-reader"
+                onClick={() =>
+                  focusReader(
+                    tabs.find((tab) => tab.paper.id === lastOpened.current)
+                      ?.paper.id ?? tabs[0].paper.id,
+                  )
+                }
+              >
+                返回阅读标签
+              </button>
+            )}
             <button
               className="primary"
               disabled={!native || working}

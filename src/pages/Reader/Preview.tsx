@@ -30,6 +30,7 @@ import {
   type Bookmark,
   type OutlineItem,
   type Position,
+  type ReaderView,
   type Snapshot,
 } from "../../features/reading-tools/navigation";
 import type { SearchHit } from "../../features/reading-tools/search";
@@ -94,14 +95,23 @@ export function Preview({
   back,
   initialAnchor,
   shortcuts,
+  view,
+  active = true,
+  split = false,
+  workspace,
 }: {
   paper: Paper;
   back: () => void;
   initialAnchor?: Anchor;
   shortcuts: Shortcuts;
+  view?: ReaderView;
+  active?: boolean;
+  split?: boolean;
+  workspace?: () => void;
 }) {
-  const [reflow, setReflow] = useState(false);
-  const [flowFont, setFlowFont] = useState(19);
+  const entry = useRef(view?.point);
+  const [reflow, setReflow] = useState(!!entry.current?.flow);
+  const [flowFont, setFlowFont] = useState(entry.current?.flowFont ?? 19);
   const [exporting, setExporting] = useState(false);
   const [translationSource, setTranslationSource] =
     useState<TranslationSource>();
@@ -134,6 +144,7 @@ export function Preview({
       host.scrollTop += element.getBoundingClientRect().top - before.y;
   }, [bilingual, translation]);
   function translateSource(selected?: SelectedText, block?: Block) {
+    if (!active) return;
     const visible = reflow ? visibleFlow() : undefined;
     setTranslationSource({
       pageIndex: selected?.pageIndex ?? block?.pageIndex ?? page - 1,
@@ -163,7 +174,7 @@ export function Preview({
   const flowZoomAnchor = useRef<
     { block: HTMLElement; fraction: number; y: number } | undefined
   >(undefined);
-  const [find, setFind] = useState(false);
+  const [find, setFind] = useState(view?.search?.open ?? false);
   const [findBus, setFindBus] = useState<EventBus | null>(null);
   const [findHits, setFindHits] = useState<SearchHit[]>([]);
   const [currentFind, setCurrentFind] = useState<SearchHit>();
@@ -174,14 +185,18 @@ export function Preview({
   const bookmarkSelection = useRef<SelectedText | undefined>(undefined);
   const navTrigger = useRef<HTMLButtonElement>(null);
   const link = useRef<PDFLinkService | null>(null);
-  const history = useNavigationHistory(paper.id);
+  const history = useNavigationHistory(paper.id, view);
   const pendingFind = useRef<{ point?: Snapshot; query: string } | undefined>(
     undefined,
   );
   function visibleFlow() {
+    const threshold = paneTop() + 116;
     return Array.from(
       root.current?.querySelectorAll<HTMLElement>(".reflow [data-block]") ?? [],
-    ).find((element) => element.getBoundingClientRect().bottom >= 116);
+    ).find((element) => element.getBoundingClientRect().bottom >= threshold);
+  }
+  function paneTop() {
+    return root.current?.getBoundingClientRect().top ?? 0;
   }
   function snapshot(): Snapshot | undefined {
     const position = latest.current;
@@ -191,7 +206,7 @@ export function Preview({
       ? {
           page: Number(block.dataset.page) + 1,
           block: block.dataset.block,
-          offset: block.getBoundingClientRect().top,
+          offset: block.getBoundingClientRect().top - paneTop(),
         }
       : undefined;
     return {
@@ -200,6 +215,17 @@ export function Preview({
       flowFont: reflow ? flowFont : undefined,
     };
   }
+  function rememberPositionInView() {
+    const current = snapshot();
+    if (view && current && (!reflow || current.flow)) view.point = current;
+  }
+  const rememberPosition = useEffectEvent(rememberPositionInView);
+  const reportPdfPage = useEffectEvent((pageNumber: number) => {
+    if (!reflow) setPage(pageNumber);
+  });
+  useLayoutEffect(() => {
+    rememberPosition();
+  }, [reflow, flowFont]);
   function restoreSnapshot(point: Snapshot) {
     const v = viewer.current;
     if (!v) return;
@@ -251,7 +277,8 @@ export function Preview({
     if (paragraph) {
       const container = paragraph.closest<HTMLElement>(".reflow");
       if (container)
-        container.scrollTop += paragraph.getBoundingClientRect().top - 122;
+        container.scrollTop +=
+          paragraph.getBoundingClientRect().top - paneTop() - 122;
     } else {
       setPage(anchor.pageIndex + 1);
       setResumeFlow({
@@ -366,7 +393,9 @@ export function Preview({
   const [quietMarks, setQuietMarks] = useState(false);
   const reference = useReferencePreview();
   const [returnPosition, setReturnPosition] = useState<ReturnPosition>();
-  const [resumeFlow, setResumeFlow] = useState<FlowPosition>();
+  const [resumeFlow, setResumeFlow] = useState<FlowPosition | undefined>(
+    entry.current?.flow,
+  );
   const [flowEntry, setFlowEntry] = useState(0);
   const exitReflow = useRef<(() => void) | null>(null);
   const navigation = useRef(0);
@@ -432,6 +461,7 @@ export function Preview({
   }
   function closeFind() {
     setFind(false);
+    if (view?.search) view.search.open = false;
     pendingFind.current = undefined;
     setFindHits([]);
     setCurrentFind(undefined);
@@ -460,22 +490,9 @@ export function Preview({
     keepOpen = false,
   ) {
     if (latest.current && !returnPosition) {
-      const block = reflow
-        ? Array.from(
-            root.current?.querySelectorAll<HTMLElement>(
-              ".reflow [data-block]",
-            ) ?? [],
-          ).find((element) => element.getBoundingClientRect().bottom >= 116)
-        : undefined;
       setReturnPosition({
         pdf: { ...latest.current },
-        flow: block?.dataset.block
-          ? {
-              page: Number(block.dataset.page) + 1,
-              block: block.dataset.block,
-              offset: block.getBoundingClientRect().top,
-            }
-          : undefined,
+        flow: snapshot()?.flow,
       });
     }
     if (!keepOpen) reference.close();
@@ -537,6 +554,7 @@ export function Preview({
     }
   }
   async function askPet(text: SelectedText) {
+    if (!active) return;
     const token = ++feedNumber.current;
     window.getSelection()?.removeAllRanges();
     setSelection(null);
@@ -561,7 +579,9 @@ export function Preview({
   const latest = useRef<Position | null>(null),
     themeRef = useRef<Theme>(appearance.theme);
   const [theme, setTheme] = useState<Theme>(appearance.theme),
-    [page, setPage] = useState(1),
+    [page, setPage] = useState(
+      entry.current?.flow?.page ?? (entry.current?.pdf.pageIndex ?? 0) + 1,
+    ),
     [pages, setPages] = useState(0),
     [error, setError] = useState(""),
     [bar, setBar] = useState(true),
@@ -660,8 +680,20 @@ export function Preview({
     reflow,
     indexed: index.ready,
     selectedAnchor: feed?.anchor ?? null,
+    enabled: active,
   });
-  useReadingClock(pet.session, page, pages > 0);
+  useReadingClock(pet.session, page, pages > 0 && active);
+  useEffect(() => {
+    if (active) return;
+    setChatOpen(false);
+    setMenu(false);
+    setNavTab(undefined);
+    setFraming(false);
+    setTranslationSource(undefined);
+    setExporting(false);
+    reference.close();
+    // Only dismiss transient panels when focus leaves this document.
+  }, [active]);
   useEffect(() => {
     if (!highlight || !host.current) return;
     const node = host.current.querySelector<HTMLElement>(
@@ -720,7 +752,7 @@ export function Preview({
       const desired = flowFont * factor;
       const size = Math.max(15, Math.min(26, Math.round(desired * 10) / 10));
       if (size === flowFont) return desired <= 15 || desired >= 26;
-      const y = origin?.[1] ?? 115;
+      const y = origin?.[1] ?? paneTop() + 115;
       const block = Array.from(
         root.current?.querySelectorAll<HTMLElement>(".reflow [data-block]") ??
           [],
@@ -742,9 +774,14 @@ export function Preview({
       const next = Math.max(0.25, Math.min(4, Math.round(desired * 100) / 100));
       if (next === view.currentScale) return desired <= 0.25 || desired >= 4;
       setManualZoom(true);
+      const pane = root.current?.getBoundingClientRect();
+      const localOrigin =
+        origin && pane
+          ? ([origin[0] - pane.left, origin[1] - pane.top] as [number, number])
+          : origin;
       view.updateScale({
         scaleFactor: next / view.currentScale,
-        origin,
+        origin: localOrigin,
         drawingDelay: origin ? 90 : undefined,
       });
     }
@@ -794,11 +831,12 @@ export function Preview({
       void loading.destroy();
     };
     async function open() {
-      const [doc, previous, mod] = await Promise.all([
+      const [doc, saved, mod] = await Promise.all([
         loading.promise,
         invoke<Position | null>("get_reading_progress", { id: paper.id }),
         import("pdfjs-dist/web/pdf_viewer.mjs"),
       ]);
+      const previous = entry.current?.pdf ?? saved;
       if (!live || !host.current) return;
       const bus = new mod.EventBus();
       const linkService = new mod.PDFLinkService({ eventBus: bus });
@@ -842,7 +880,7 @@ export function Preview({
           });
         }
         ready = true;
-        if (initialAnchor) {
+        if (initialAnchor && !entry.current) {
           void invoke<Anchor>("resolve_anchor", { anchor: initialAnchor })
             .then((anchor) => {
               if (live) jumpToAnchor(anchor);
@@ -853,7 +891,7 @@ export function Preview({
         }
       });
       bus.on("pagechanging", (e: { pageNumber: number }) =>
-        setPage(e.pageNumber),
+        reportPdfPage(e.pageNumber),
       );
       bus.on(
         "updatefindcontrolstate",
@@ -869,6 +907,18 @@ export function Preview({
       bus.on("textlayerrendered", () => setIndexRequested(true), {
         once: true,
       });
+      let width = host.current.clientWidth;
+      const resize = new ResizeObserver(() => {
+        const container = host.current;
+        if (!ready || !container || container.clientWidth === width) return;
+        width = container.clientWidth;
+        if (v.currentScaleValue === "page-width")
+          v.currentScaleValue = "page-width";
+      });
+      resize.observe(host.current);
+      abort.signal.addEventListener("abort", () => resize.disconnect(), {
+        once: true,
+      });
       bus.on(
         "updateviewarea",
         (e: {
@@ -882,6 +932,7 @@ export function Preview({
             zoom: v.currentScaleValue,
             theme: themeRef.current,
           };
+          rememberPosition();
           clearTimeout(timer);
           timer = setTimeout(persist, 200);
         },
@@ -905,7 +956,7 @@ export function Preview({
     // Reader sessions remount when the paper changes.
   }, [paper, initialAnchor]);
   const readerKey = useEffectEvent((e: KeyboardEvent) => {
-    if (e.defaultPrevented) return;
+    if (!active || e.defaultPrevented) return;
     if (matchesShortcut(e, shortcuts.fullscreen)) {
       e.preventDefault();
       if (!e.repeat) void full();
@@ -965,7 +1016,7 @@ export function Preview({
         (appearance.reduceMotion ? " reduce-motion" : "")
       }
       onPointerMove={(event) => {
-        if (event.clientY < 70) wake();
+        if (event.clientY < paneTop() + 70) wake();
       }}
       onFocus={(e) => {
         if (e.target.closest(".reading-toolbar")) wake();
@@ -987,6 +1038,7 @@ export function Preview({
           event.target === host.current ||
           (event.target instanceof Element && event.target.matches(".reflow"))
         ) {
+          rememberPositionInView();
           setSelection(null);
           reference.leave();
         }
@@ -1166,6 +1218,11 @@ export function Preview({
           bus={findBus}
           reflow={reflow}
           ready={index.ready}
+          active={active}
+          draft={view?.search}
+          onDraft={(draft) => {
+            if (view) view.search = draft;
+          }}
           close={closeFind}
           visit={visitFind}
           beforePdfVisit={(query) => {
@@ -1239,6 +1296,16 @@ export function Preview({
             }}
           />
           <div className="actions">
+            {workspace && (
+              <button
+                onClick={() => {
+                  setMenu(false);
+                  workspace();
+                }}
+              >
+                文献标签与对照
+              </button>
+            )}
             <button onClick={() => zoom(0.8)}>缩小</button>
             <button onClick={() => zoom(1.25)}>放大</button>
             <button onClick={fit}>
@@ -1375,7 +1442,8 @@ export function Preview({
           id={paper.id}
           translate={pet.session ? translateSource : undefined}
           selected={selection}
-          ask={(text) => void askPet(text)}
+          pane={root.current?.getBoundingClientRect()}
+          ask={active ? (text) => void askPet(text) : undefined}
           close={clearSelection}
           previewVisual={
             selectedReference
@@ -1422,6 +1490,7 @@ export function Preview({
       {markCard && (
         <MarkCard
           {...markCard}
+          pane={root.current?.getBoundingClientRect()}
           close={() => setMarkCard(undefined)}
           edit={(record) => {
             setEditor({ record, box: markCard.box });
@@ -1443,7 +1512,14 @@ export function Preview({
       {editor && (
         <NoteEditor
           source={editor}
-          close={() => setEditor(undefined)}
+          pane={root.current?.getBoundingClientRect()}
+          onDirty={(dirty) => {
+            if (view) view.draft = dirty;
+          }}
+          close={() => {
+            if (view) view.draft = false;
+            setEditor(undefined);
+          }}
           busy={marks.pending}
           save={(note) =>
             "record" in editor
@@ -1486,6 +1562,7 @@ export function Preview({
           cache={reference.cache}
           docked={gutter.docked}
           gutter={gutter.left}
+          pane={root.current?.getBoundingClientRect()}
         />
       )}
       {toolError && (
@@ -1493,26 +1570,30 @@ export function Preview({
           {toolError}
         </output>
       )}
-      <Pet
-        context={pet.context}
-        onExpanded={setChatOpen}
-        suspended={!!editor || !!framing}
-        closeRef={closeChat}
-        jump={(anchor) => {
-          void invoke<Anchor>("resolve_anchor", { anchor })
-            .then((resolved) => jumpToAnchor(resolved, "金毛回答的原文证据"))
-            .catch(() => setToolError("这条对话引用的原文位置已不可用"));
-        }}
-        session={pet.session}
-        shortcut={shortcuts.pet}
-        feed={feed}
-        hidden={petHidden}
-        setHidden={setPetHidden}
-        removeFeed={() => {
-          ++feedNumber.current;
-          setFeed(undefined);
-        }}
-      />
+      {active && (
+        <Pet
+          context={pet.context}
+          onExpanded={setChatOpen}
+          suspended={
+            !!editor || !!framing || (split && (!!navTab || !!reference.shown))
+          }
+          closeRef={closeChat}
+          jump={(anchor) => {
+            void invoke<Anchor>("resolve_anchor", { anchor })
+              .then((resolved) => jumpToAnchor(resolved, "金毛回答的原文证据"))
+              .catch(() => setToolError("这条对话引用的原文位置已不可用"));
+          }}
+          session={pet.session}
+          shortcut={shortcuts.pet}
+          feed={feed}
+          hidden={petHidden}
+          setHidden={setPetHidden}
+          removeFeed={() => {
+            ++feedNumber.current;
+            setFeed(undefined);
+          }}
+        />
+      )}
       {error && (
         <aside className="reader-error" role="alert">
           {error} <button onClick={back}>返回书架</button>

@@ -129,7 +129,9 @@ export function Reflow({
     const el = scroller.querySelector(`[data-block="${CSS.escape(target)}"]`);
     if (el)
       scroller.scrollTop +=
-        el.getBoundingClientRect().top - (resume?.offset ?? 116);
+        el.getBoundingClientRect().top -
+        (scroller.parentElement?.getBoundingClientRect().top ?? 0) -
+        (resume?.offset ?? 116);
   }, [loaded]);
   useEffect(() => {
     const end = sentinel.current;
@@ -144,19 +146,23 @@ export function Reflow({
     return () => observer.disconnect();
   }, [loaded, loading, pages]);
   function reportPage() {
+    const top =
+      section.current?.parentElement?.getBoundingClientRect().top ?? 0;
     const current = [
       ...(section.current?.querySelectorAll<HTMLElement>("[data-flow-page]") ??
         []),
-    ].find((item) => item.getBoundingClientRect().bottom > 116);
+    ].find((item) => item.getBoundingClientRect().bottom > top + 116);
     if (current && +current.dataset.flowPage! !== page)
       onPage(+current.dataset.flowPage!);
   }
   function returnAtSelection() {
+    const top =
+      section.current?.parentElement?.getBoundingClientRect().top ?? 0;
     const visible = Array.from(
       section.current?.querySelectorAll<HTMLElement>(
         "[data-block], [data-flow-empty]",
       ) ?? [],
-    ).find((e) => e.getBoundingClientRect().bottom >= 110);
+    ).find((e) => e.getBoundingClientRect().bottom >= top + 110);
     original(
       loaded
         .flatMap((entry) => entry.blocks)

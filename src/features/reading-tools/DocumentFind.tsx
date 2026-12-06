@@ -1,6 +1,7 @@
 import { useEffect, useEffectEvent, useState, type RefObject } from "react";
 import type { EventBus } from "pdfjs-dist/web/pdf_viewer.mjs";
 import { errorMessage } from "../../services/ipc";
+import type { FindDraft } from "./navigation";
 import {
   startSearch,
   type SearchDocumentResults,
@@ -39,6 +40,9 @@ export function DocumentFind({
   showHits,
   visit,
   beforePdfVisit,
+  active = true,
+  draft,
+  onDraft,
 }: {
   id: string;
   input: RefObject<HTMLInputElement | null>;
@@ -49,26 +53,42 @@ export function DocumentFind({
   showHits: (hits: SearchHit[]) => void;
   visit: (hit: SearchHit) => void;
   beforePdfVisit: (query: string) => void;
+  active?: boolean;
+  draft?: FindDraft;
+  onDraft?: (draft: FindDraft) => void;
 }) {
-  const [query, setQuery] = useState("");
-  const [options, setOptions] = useState({
-    caseSensitive: false,
-    entireWord: false,
-  });
+  const [query, setQuery] = useState(draft?.query ?? "");
+  const [options, setOptions] = useState(
+    draft?.options ?? {
+      caseSensitive: false,
+      entireWord: false,
+    },
+  );
   const [hits, setHits] = useState<SearchHit[]>([]);
   const [selected, setSelected] = useState(0);
   const [counts, setCounts] = useState<Counts>(empty);
   const [notice, setNotice] = useState("");
   const [waiting, setWaiting] = useState(false);
+  const [paused, setPaused] = useState(!!draft?.open && !!draft.query);
   const term = query.trim();
   const showResults = useEffectEvent((values: SearchHit[]) => {
     showHits(values);
-    if (values[0]) visit(values[0]);
+    if (active && values[0]) visit(values[0]);
   });
+  const canSearch = useEffectEvent(() => active);
   const beforeFirstResult = useEffectEvent(beforePdfVisit);
-
+  const remember = useEffectEvent(() =>
+    onDraft?.({ open: true, query, options }),
+  );
   useEffect(() => {
-    input.current?.focus({ preventScroll: true });
+    remember();
+  }, [query, options]);
+
+  const focusWhenOpened = useEffectEvent(() => {
+    if (active) input.current?.focus({ preventScroll: true });
+  });
+  useEffect(() => {
+    focusWhenOpened();
   }, [input]);
 
   useEffect(() => {
@@ -96,6 +116,7 @@ export function DocumentFind({
   }, [bus, reflow]);
 
   useEffect(() => {
+    if (paused || !canSearch()) return;
     setNotice("");
     setCounts(empty);
     setHits([]);
@@ -146,12 +167,16 @@ export function DocumentFind({
       clearTimeout(timer);
       cancel?.();
     };
-  }, [bus, id, options, ready, reflow, term]);
+  }, [bus, id, options, paused, ready, reflow, term]);
 
   const total = reflow ? hits.length : counts.total;
   const current = reflow ? hits.length && selected + 1 : counts.current;
   function move(previous: boolean) {
-    if (!term) return;
+    if (!active || !term) return;
+    if (paused) {
+      setPaused(false);
+      return;
+    }
     if (reflow && hits.length) {
       const next = (selected + (previous ? -1 : 1) + hits.length) % hits.length;
       setSelected(next);
@@ -182,7 +207,10 @@ export function DocumentFind({
           maxLength={200}
           placeholder="查找词语或短语"
           aria-label="查找正文"
-          onChange={(event) => setQuery(event.target.value)}
+          onChange={(event) => {
+            setPaused(false);
+            setQuery(event.target.value);
+          }}
           onKeyDown={(event) => {
             if (event.key === "Enter") {
               event.preventDefault();
@@ -193,11 +221,13 @@ export function DocumentFind({
         <output aria-live="polite" className="find-count">
           {!term
             ? ""
-            : waiting
-              ? "查找中…"
-              : total
-                ? `${current} / ${total}`
-                : "无匹配"}
+            : paused
+              ? "按 Enter 继续"
+              : waiting
+                ? "查找中…"
+                : total
+                  ? `${current} / ${total}`
+                  : "无匹配"}
         </output>
         <button
           aria-label="上一个匹配"

@@ -5,6 +5,7 @@ import { checkResearchSearch } from "./research-search.mjs";
 import { checkReaderNavigation } from "./research-navigation.mjs";
 import { checkRealTranslation } from "./research-translation.mjs";
 import { checkAnnotatedExport } from "./research-export.mjs";
+import { checkResearchTabs } from "./research-tabs.mjs";
 
 export async function checkReaderRefinements({
   read,
@@ -22,11 +23,17 @@ export async function checkReaderRefinements({
   const original = await ipc("get_shortcuts", {});
   const model = "refinement-test";
   const requests = [];
+  let lateResponse;
   const server = createServer(async (request, response) => {
     const chunks = [];
     for await (const chunk of request) chunks.push(chunk);
     requests.push(JSON.parse(Buffer.concat(chunks)).messages[1].content);
     response.writeHead(200, { "Content-Type": "text/event-stream" });
+    if (requests.at(-1).includes("延迟返回隔离检查")) {
+      response.flushHeaders();
+      lateResponse = response;
+      return;
+    }
     const data = {
       choices: [{ delta: { content: `第 ${requests.length} 轮答案` } }],
     };
@@ -312,6 +319,20 @@ export async function checkReaderRefinements({
     console.log(
       "Custom shortcut, wheel zoom, persisted pet drag, vector figure preview, manual crop, and encrypted multi-turn history passed",
     );
+    await checkResearchTabs({
+      read,
+      send,
+      waitFor,
+      click,
+      ipc,
+      card,
+      setQuestion,
+      lateReceived: () => !!lateResponse,
+      sendLate: () =>
+        lateResponse.end(
+          'data: {"choices":[{"delta":{"content":"旧文献迟到答案"}}]}\n\ndata: [DONE]\n\n',
+        ),
+    });
   } finally {
     await ipc("set_shortcuts", { shortcuts: original });
     await ipc("remove_ai_profile", { tier: "light" });

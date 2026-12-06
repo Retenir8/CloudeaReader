@@ -159,3 +159,11 @@ Windows 完整桌面回归、Tauri 调试构建、Clippy 与前端 lint 通过�
 复用 PDFium，在隔离进程内生成标准高光及注释，并检查副本页数和已修改页的注释数量。原版标注使用未旋转的 CropBox 归一化坐标，重排标注按原文字符偏移重新查找原字符区域。跨页标注按页输出，中文备注写入第一条副本注释。保存经原生文件窗口和防覆盖写入。导出前后重新验证原件 SHA-256。本阶段无资料库迁移。
 
 Windows 专项经真实保存窗口导出跨页高光与中文内容，验证了预览跳过警告及取消保存。PDF 测试覆盖 90°、180°、270°、偏移 CropBox、UserUnit、原生注释保留和密码受限拒绝。用 Chrome、Edge 及 Poppler 打开和渲染实际副本，另通过 pypdf 核对标准注释、QuadPoints 及中文内容。Rust 测试验证原文件防覆盖和取消后的临时文件清理。Rust 38 项、前端 5 项、Clippy、前端 lint、Tauri 构建和完整 Windows 桌面回归通过，2 项联网测试默认忽略。扁平化仍不可用，未用有效数字签名样本进行实机复核。[PDFium 注释接口](https://pdfium.googlesource.com/pdfium/+/refs/heads/main/public/fpdf_annot.h) [PDFium 保存接口](https://pdfium.googlesource.com/pdfium/+/refs/heads/main/public/fpdf_save.h)
+
+## Research Extension · R5 文献标签与对照（DONE）
+
+标签沿用书架中文献记录和加密阅读进度。书架返回时保留打开的标签。当前可显示一篇或两篇，宽屏等宽并排，940 CSS 像素及以下上下排列。隐藏标签释放 PDF.js 文档、Worker 加载任务及 Canvas，恢复时使用文献自己的原版或重排位置。查找词与选项按文献保留，恢复查找栏后按 Enter 继续，避免重新查找时立即跳离上次视口。分屏焦点切换结束此前的原生会话，阻止 AI 回答和计时跨侧流动。本阶段无资料库迁移。
+
+Windows 专项通过原生选择器导入两份 PDF，核对第 64 页和第 1 页分别滚动、Ctrl+滚轮仅改变目标侧比例、两侧不同查找词、800 像素宽上下排列、退出对照后恢复两侧位置、关闭标签与返回书架后恢复重排。单篇显示的 Canvas 保持少于 20 个。用真实阅读统计表核对非焦点文献计时保持稳定，通过本机测试传输端点检查前一文献迟到的 SSE 不出现在当前会话。实际编辑未保存的批注后切换标签，验证操作受到保护，取消放弃后可继续操作。桌面测试脚本为 `scripts/research-tabs.mjs`。
+
+Windows 完整桌面及阅读专项回归、Tauri 调试构建、Clippy、前端 lint、前端 5 项和 Rust 38 项通过，2 项联网测试默认忽略。另核对近白界面下分屏截图的焦点线、栏间边界和金毛浮层。超大图版 PDF 的峰值内存留待 R9 集成测量。

@@ -24,11 +24,15 @@ export type Editor =
   { record: Annotation; box: DOMRect } | { capture: Capture; box: DOMRect };
 export function NoteEditor({
   source,
+  pane,
+  onDirty,
   busy,
   close,
   save,
 }: {
   source: Editor;
+  pane?: DOMRect;
+  onDirty?: (dirty: boolean) => void;
   busy: boolean;
   close: () => void;
   save: (text: string) => Promise<boolean>;
@@ -50,7 +54,13 @@ export function NoteEditor({
       className="reading-popover note-editor"
       aria-label="页边批注编辑"
       style={{
-        top: Math.max(70, Math.min(source.box.top, window.innerHeight - 306)),
+        top: Math.max(
+          70,
+          Math.min(
+            source.box.top - (pane?.top ?? 0),
+            (pane?.height ?? window.innerHeight) - 306,
+          ),
+        ),
       }}
       onKeyDown={(event) => {
         if (event.key === "Escape") {
@@ -78,7 +88,10 @@ export function NoteEditor({
           value={note}
           rows={4}
           maxLength={6000}
-          onChange={(e) => setNote(e.target.value)}
+          onChange={(e) => {
+            setNote(e.target.value);
+            onDirty?.(e.target.value !== original);
+          }}
         />
         <div className="actions">
           <button className="primary" disabled={busy || !note.trim()}>
@@ -103,6 +116,7 @@ export function NoteEditor({
 export function MarkCard({
   records,
   box,
+  pane,
   close,
   edit,
   choose,
@@ -111,6 +125,7 @@ export function MarkCard({
 }: {
   records: Annotation[];
   box: DOMRect;
+  pane?: DOMRect;
   close: () => void;
   edit: (record: Annotation) => void;
   choose: (record: Annotation, color: Color) => void;
@@ -125,7 +140,15 @@ export function MarkCard({
     <section
       className="reading-popover note-editor mark-card"
       aria-label="文献标记"
-      style={{ top: Math.max(70, Math.min(box.top, window.innerHeight - 300)) }}
+      style={{
+        top: Math.max(
+          70,
+          Math.min(
+            box.top - (pane?.top ?? 0),
+            (pane?.height ?? window.innerHeight) - 300,
+          ),
+        ),
+      }}
       onKeyDown={(e) => {
         if (e.key === "Escape") {
           e.stopPropagation();

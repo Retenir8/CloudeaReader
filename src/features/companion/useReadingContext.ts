@@ -18,6 +18,13 @@ export type ReadingContext = {
   pageIndex: number | null;
 };
 
+let sessions: Promise<unknown> = Promise.resolve();
+function serialSession<T>(run: () => Promise<T>) {
+  const next = sessions.then(run);
+  sessions = next.catch(() => {});
+  return next;
+}
+
 export function useReadingContext({
   id,
   root,
@@ -25,6 +32,7 @@ export function useReadingContext({
   reflow,
   indexed,
   selectedAnchor,
+  enabled = true,
 }: {
   id: string;
   root: RefObject<HTMLElement | null>;
@@ -32,32 +40,39 @@ export function useReadingContext({
   reflow: boolean;
   indexed: boolean;
   selectedAnchor: Anchor | null;
+  enabled?: boolean;
 }) {
   const [session, setSession] = useState<string>();
   const [context, setContext] = useState<ReadingContext>();
   const sequence = useRef(0);
   const previous = useRef("");
   useEffect(() => {
+    if (!enabled) {
+      setSession(undefined);
+      setContext(undefined);
+      return;
+    }
     let active = true;
     let sessionId: string | undefined;
     const close = (value: string) =>
       invoke("end_reader_session", { sessionId: value }).catch(() => {});
-    void invoke<string>("begin_reader_session", { id })
-      .then((value) => {
-        sessionId = value;
-        if (active) setSession(value);
-        else void close(value);
-      })
-      .catch(() => {});
+    void serialSession(async () => {
+      if (!active) return;
+      const value = await invoke<string>("begin_reader_session", { id });
+      sessionId = value;
+      if (active) setSession(value);
+      else await close(value);
+    }).catch(() => {});
     return () => {
       active = false;
-      if (sessionId) void close(sessionId);
+      const ending = sessionId;
+      if (ending) void serialSession(() => close(ending));
     };
-  }, [id]);
+  }, [id, enabled]);
 
   useEffect(() => {
     const reader = root.current;
-    if (!reader || !session) return;
+    if (!enabled || !reader || !session) return;
     const container = reader.querySelector(reflow ? ".reflow" : ".pdf-host");
     if (!container) return;
     let timer: ReturnType<typeof setTimeout>;
@@ -149,6 +164,8 @@ export function useReadingContext({
       resize.disconnect();
       container.removeEventListener("scroll", schedule);
     };
-  }, [page, root, session, reflow, indexed, selectedAnchor]);
-  return { session, context };
+  }, [page, root, session, reflow, indexed, selectedAnchor, enabled]);
+  return enabled
+    ? { session, context }
+    : { session: undefined, context: undefined };
 }

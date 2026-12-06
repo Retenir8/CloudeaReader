@@ -761,6 +761,164 @@
   background: var(--reader-canvas);
   --pdf-gutter: max(12px, calc((100vw - 760px) / 2));
 }
+.reader-workspace {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--paper);
+  color: var(--ink);
+}
+.reader-tabs-bar,
+.reader-tabs,
+.reader-tab {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+.reader-tabs-bar {
+  gap: 4px;
+  min-height: 38px;
+  padding: 3px 10px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+.reader-tabs-bar button {
+  flex-shrink: 0;
+  min-height: 30px;
+  padding: 3px 8px;
+  white-space: nowrap;
+}
+.reader-tabs {
+  flex: 1;
+  gap: 4px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.reader-tab {
+  flex: 0 0 auto;
+  max-width: min(232px, 34vw);
+  border-radius: 6px;
+}
+.reader-tab:has([aria-selected="true"]) {
+  background: var(--paper);
+  box-shadow: inset 0 -2px var(--ink);
+}
+.reader-tab [role="tab"] {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.reader-tab-close {
+  padding-inline: 5px;
+}
+.reader-panes {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  flex: 1;
+  min-height: 0;
+}
+.reader-pane {
+  min-width: 0;
+  min-height: 0;
+}
+.with-reader-tabs .reader-pane {
+  position: relative;
+  container-type: size;
+  transform: translateZ(0);
+  overflow: hidden;
+}
+.with-reader-tabs .reader-pane .reading {
+  min-height: 0;
+}
+.split-reader .reader-panes {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1px;
+  background: var(--border);
+}
+.split-reader .reader-pane-focused::after {
+  position: absolute;
+  z-index: 15;
+  inset: 0 0 auto;
+  height: 2px;
+  background: var(--ink);
+  content: "";
+  pointer-events: none;
+}
+.split-reader .editorial.reading {
+  --pdf-gutter: 12px;
+}
+.split-reader .reading-toolbar {
+  gap: 3px;
+  padding-inline: 8px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.split-reader .reading-toolbar .reader-title {
+  display: none;
+}
+.split-reader .reading-toolbar button {
+  flex: 0 0 auto;
+}
+.split-reader .reading-popover {
+  max-width: calc(100% - 24px);
+  max-height: calc(100% - 76px);
+  overflow: auto;
+}
+.split-reader .pet-bubble .ai-choices {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.split-reader .pet-bubble .ai-choices label {
+  min-width: 0;
+}
+.reader-workspace-note {
+  position: absolute;
+  z-index: 30;
+  inset: auto auto 18px 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+}
+.reader-picker {
+  width: min(480px, calc(100% - 32px));
+  max-height: 80vh;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 16px;
+}
+.reader-picker::backdrop {
+  background: rgb(0 0 0 / 18%);
+}
+.reader-picker header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.reader-picker input {
+  width: 100%;
+}
+.reader-picker ul {
+  padding: 0;
+  list-style: none;
+}
+.reader-picker li button {
+  width: 100%;
+  text-align: left;
+  white-space: normal;
+}
+@media (max-width: 940px) {
+  .split-reader .reader-panes {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: repeat(2, minmax(0, 1fr));
+  }
+}
 .editorial .pdf-host {
   inset: 64px var(--pdf-gutter) 0;
 }
@@ -1435,6 +1593,31 @@
   top: calc(var(--pet-top) + var(--pet-size) + 6px);
   bottom: auto;
   max-height: min(65vh, calc(100vh - var(--pet-top) - var(--pet-size) - 18px));
+}
+.reader-workspace.with-reader-tabs .companion {
+  --bubble-width: min(288px, calc(100cqw - 40px));
+}
+.reader-workspace.with-reader-tabs .companion[data-placed="true"] {
+  --pet-left: calc(12px + var(--pet-x) * (100cqw - var(--pet-size) - 24px));
+  --pet-top: calc(72px + var(--pet-y) * (100cqh - var(--pet-size) - 84px));
+}
+.reader-workspace.with-reader-tabs .companion[data-placed="true"] .pet-bubble {
+  left: clamp(
+    12px,
+    calc(var(--pet-left) + var(--pet-size) - var(--bubble-width)),
+    calc(100cqw - var(--bubble-width) - 12px)
+  );
+  bottom: calc(100cqh - var(--pet-top) + 6px);
+  max-height: min(65cqh, calc(var(--pet-top) - 72px));
+}
+.reader-workspace.with-reader-tabs
+  .companion[data-bubble-below="true"]
+  .pet-bubble {
+  bottom: auto;
+  max-height: min(
+    65cqh,
+    calc(100cqh - var(--pet-top) - var(--pet-size) - 18px)
+  );
 }
 .editorial .pet-body {
   width: var(--pet-size);

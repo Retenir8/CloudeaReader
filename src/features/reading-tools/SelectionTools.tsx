@@ -10,6 +10,7 @@ type Definition = { word: string; phonetic: string; definition: string };
 export function SelectionTools({
   id,
   selected,
+  pane,
   close,
   ask,
   highlight,
@@ -19,6 +20,7 @@ export function SelectionTools({
 }: {
   id: string;
   selected: Capture;
+  pane?: DOMRect;
   close: () => void;
   ask?: (text: SelectedText) => void;
   highlight: (color: Color) => void;
@@ -33,10 +35,13 @@ export function SelectionTools({
   const isWord = /^[^\p{L}]*[a-z][a-z'’\-]{0,79}[^\p{L}]*$/iu.test(
     selected.text.quote,
   );
-  const top =
-    selected.box.top > window.innerHeight * 0.6
-      ? selected.box.top - 8
-      : Math.min(selected.box.bottom + 8, window.innerHeight - 72);
+  const height = pane?.height ?? window.innerHeight;
+  const width = pane?.width ?? window.innerWidth;
+  const selectedTop = selected.box.top - (pane?.top ?? 0);
+  const above = selectedTop > height * 0.6;
+  const top = above
+    ? selectedTop - 8
+    : Math.min(selectedTop + selected.box.height + 8, height - 72);
   async function act(save: boolean) {
     setPending(true);
     setStatus("");
@@ -64,13 +69,10 @@ export function SelectionTools({
       style={{
         left: Math.max(
           12,
-          Math.min(selected.box.left, window.innerWidth - 342),
+          Math.min(selected.box.left - (pane?.left ?? 0), width - 342),
         ),
         top,
-        transform:
-          selected.box.top > window.innerHeight * 0.6
-            ? "translateY(-100%)"
-            : undefined,
+        transform: above ? "translateY(-100%)" : undefined,
       }}
       onPointerDown={(event) => {
         if (event.target instanceof HTMLButtonElement) event.preventDefault();

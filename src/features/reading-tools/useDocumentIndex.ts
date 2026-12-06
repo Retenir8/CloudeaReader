@@ -15,6 +15,7 @@ export function useDocumentIndex(id: string, enabled: boolean) {
     let live = true;
     let done = false;
     let task: string | undefined;
+    let retry: ReturnType<typeof setTimeout> | undefined;
     const cancel = () => {
       if (task && !done)
         void invoke("cancel_storage_check", { taskId: task }).catch(() => {});
@@ -30,16 +31,30 @@ export function useDocumentIndex(id: string, enabled: boolean) {
       setReady(event.type === "ready");
       setMessage(event.type === "failed" ? event.error.message : "");
     };
-    void invoke<string>("start_parse", { id, events })
-      .then((value) => {
-        task = value;
-        if (!live) cancel();
-      })
-      .catch((error) => {
-        if (live) setMessage(errorMessage(error));
-      });
+    function start() {
+      void invoke<string>("start_parse", { id, events })
+        .then((value) => {
+          task = value;
+          if (!live) cancel();
+        })
+        .catch((error) => {
+          if (!live) return;
+          if (
+            error &&
+            typeof error === "object" &&
+            "code" in error &&
+            error.code === "STORE_BUSY"
+          ) {
+            retry = setTimeout(start, 500);
+          } else {
+            setMessage(errorMessage(error));
+          }
+        });
+    }
+    start();
     return () => {
       live = false;
+      clearTimeout(retry);
       cancel();
     };
   }, [id, enabled]);

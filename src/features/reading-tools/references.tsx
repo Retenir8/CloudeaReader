@@ -213,6 +213,7 @@ export function ReferencePreview({
   docked,
   gutter,
   cache,
+  pane,
 }: {
   id: string;
   trigger: Trigger;
@@ -227,6 +228,7 @@ export function ReferencePreview({
   docked: boolean;
   gutter: number;
   cache: Map<string, Target | null>;
+  pane?: DOMRect;
 }) {
   const [target, setTarget] = useState(() => cache.get(trigger.key));
   const [error, setError] = useState("");
@@ -294,8 +296,8 @@ export function ReferencePreview({
               top: Math.max(
                 74,
                 Math.min(
-                  trigger.box.top,
-                  window.innerHeight * (large ? 0.26 : 0.51),
+                  trigger.box.top - (pane?.top ?? 0),
+                  (pane?.height ?? window.innerHeight) * (large ? 0.26 : 0.51),
                 ),
               ),
             }

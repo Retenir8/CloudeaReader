@@ -42,14 +42,17 @@ export function usePetDrag(
     )
       return;
     const { offsetWidth, offsetHeight } = event.currentTarget;
+    const pane = event.currentTarget
+      .closest(".reading")
+      ?.getBoundingClientRect();
     next.position = {
       x: clamp(
-        (event.clientX - next.offsetX - 12) /
-          Math.max(1, innerWidth - offsetWidth - 24),
+        (event.clientX - (pane?.left ?? 0) - next.offsetX - 12) /
+          Math.max(1, (pane?.width ?? innerWidth) - offsetWidth - 24),
       ),
       y: clamp(
-        (event.clientY - next.offsetY - 72) /
-          Math.max(1, innerHeight - offsetHeight - 84),
+        (event.clientY - (pane?.top ?? 0) - next.offsetY - 72) /
+          Math.max(1, (pane?.height ?? innerHeight) - offsetHeight - 84),
       ),
     };
     suppressClick.current = true;
