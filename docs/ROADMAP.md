@@ -1,5 +1,7 @@
 # CloudeaReader 推进流程
 
+科研阅读扩展 R0–R9 的顺序、影响范围及验收条件见 [RESEARCH_EXTENSION.md](RESEARCH_EXTENSION.md)。
+
 每次开始先读 PROGRESS.md，按 SPEC.md 第五节选取当前阶段的任务编号。先冻结输入、输出及失败行为，再实现一个可独立复测的切片。验收报告逐项关联命令、观察结果和阻塞。当前阶段通过并获得确认后再开启下一阶段。
 
 | 版本 | 阶段 | 交付与放行条件 |
