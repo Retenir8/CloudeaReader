@@ -38,6 +38,8 @@ export function Reflow({
   indexMessage,
   onReference,
   leaveReference,
+  font,
+  setFont,
 }: {
   id: string;
   page: number;
@@ -52,6 +54,8 @@ export function Reflow({
   indexMessage: string;
   onReference: ReferenceTrigger;
   leaveReference: () => void;
+  font: number;
+  setFont: (size: number) => void;
 }) {
   const section = useRef<HTMLElement>(null),
     sentinel = useRef<HTMLDivElement>(null),
@@ -59,7 +63,6 @@ export function Reflow({
     positioned = useRef(false);
   const [loaded, setLoaded] = useState<FlowPage[]>([]);
   const [loading, setLoading] = useState(entry.current.page);
-  const [font, setFont] = useState(19);
   const [lineHeight, setLineHeight] = useState(1.65);
   useEffect(() => {
     if (!ready) return;
@@ -166,9 +169,11 @@ export function Reflow({
         <label>
           字号{" "}
           <select value={font} onChange={(e) => setFont(+e.target.value)}>
-            {[15, 17, 19, 22, 24, 26].map((n) => (
-              <option key={n}>{n}</option>
-            ))}
+            {[...new Set([15, 17, 19, 22, 24, 26, font])]
+              .sort((a, b) => a - b)
+              .map((n) => (
+                <option key={n}>{n}</option>
+              ))}
           </select>
         </label>
         <label>

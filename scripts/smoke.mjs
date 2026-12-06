@@ -1,4 +1,5 @@
 import { readerFixture } from "./reader-fixture.mjs";
+import { checkReaderRefinements } from "./reader-refinements.mjs";
 // Run with the CDP URL of the dedicated CloudeaReader debug process.
 import assert from "node:assert/strict";
 import { mkdtemp, writeFile, unlink, rmdir } from "node:fs/promises";
@@ -96,7 +97,7 @@ desktopRun: try {
       : "Cloudea-upgrade-fixture";
   const dir = await mkdtemp(path.join(tmpdir(), "cloudea-shelf-"));
   const file = path.join(dir, key + ".pdf");
-  const sample = readerFixture(key);
+  const sample = readerFixture(key, mode === "refinements");
   await writeFile(file, sample, "latin1");
   try {
     const card = `[...document.querySelectorAll('article')].find(a=>a.querySelector('h2')?.textContent===${JSON.stringify(key)})`;
@@ -174,6 +175,10 @@ desktopRun: try {
       console.log(
         "Nested collections, two-tag AND query and preserved PDF passed",
       );
+    }
+    if (mode === "refinements") {
+      await checkReaderRefinements({ read, send, waitFor, click, ipc, card });
+      break desktopRun;
     }
     const started = performance.now();
     await click("打开原文", card);

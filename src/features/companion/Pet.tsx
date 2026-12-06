@@ -2,17 +2,20 @@ import { Channel, invoke } from "@tauri-apps/api/core";
 import {
   useEffect,
   useImperativeHandle,
+  useEffectEvent,
   useReducer,
   useRef,
   useState,
   type Ref,
 } from "react";
 import { errorMessage } from "../../services/ipc";
+import { matchesShortcut } from "../settings/shortcuts";
+import { usePetDrag, type PetPosition } from "./usePetDrag";
 import type { Anchor, SelectedText } from "../reading-tools/anchors";
 import type { ReadingContext } from "./useReadingContext";
 import { transition } from "./state";
 import { portraits } from "./artwork";
-import type { Action, AiEvent, Citation, Preview, Scope, Sentence } from "./ai";
+import type { Action, AiEvent, Preview, Scope, Turn } from "./ai";
 import type { Tier } from "./ModelSettings";
 
 type Running = {
@@ -33,6 +36,7 @@ export function Pet({
   onExpanded,
   suspended,
   closeRef,
+  shortcut,
 }: {
   context?: ReadingContext;
   feed?: Feed;
@@ -44,11 +48,16 @@ export function Pet({
   onExpanded: (open: boolean) => void;
   suspended: boolean;
   closeRef: Ref<() => void>;
+  shortcut: string;
 }) {
   const [state, dispatch] = useReducer(transition, "idle");
   const [sending, setSending] = useState(false);
   const [stopping, setStopping] = useState(false);
-  const [prefs, setPrefs] = useState({ small: false, sleepSeconds: 60 });
+  const [prefs, setPrefs] = useState({
+    small: false,
+    sleepSeconds: 60,
+    position: null as PetPosition | null,
+  });
   const [question, setQuestion] = useState("");
   const [answer, setAnswer] = useState("");
   const [error, setError] = useState("");
@@ -60,13 +69,18 @@ export function Pet({
   const [configured, setConfigured] = useState(false);
   const [preview, setPreview] = useState<Preview>();
   const [preparing, setPreparing] = useState(false);
-  const [citations, setCitations] = useState<Citation[]>([]);
-  const [analysis, setAnalysis] = useState<Sentence | null>(null);
-  const [missing, setMissing] = useState(false);
+  const [turns, setTurns] = useState<Turn[]>([]);
+  const [showHistory, setShowHistory] = useState(false);
+  const [historyError, setHistoryError] = useState("");
   const [usage, setUsage] = useState("");
   const previewRequest = useRef(0);
   const running = useRef<Running | null>(null);
   const input = useRef<HTMLTextAreaElement>(null);
+  const messages = useRef<HTMLDivElement>(null);
+  const preferenceWrites = useRef(Promise.resolve());
+  const drag = usePetDrag(prefs.position, (position) =>
+    preference({ ...prefs, position }),
+  );
   const expanded =
     !hidden && !suspended && state !== "idle" && state !== "sleeping";
   const streaming = sending || state === "thinking" || state === "streaming";
@@ -117,6 +131,32 @@ export function Pet({
     };
   }, []);
   useEffect(() => {
+    if (!session) return;
+    let active = true;
+    void invoke<Turn[]>("get_ai_conversation", { sessionId: session })
+      .then((saved) => {
+        if (!active) return;
+        setTurns((current) =>
+          [
+            ...saved.filter(
+              (turn) => !current.some((item) => item.id === turn.id),
+            ),
+            ...current,
+          ].slice(-30),
+        );
+      })
+      .catch((error) => {
+        if (active) setHistoryError(errorMessage(error));
+      });
+    return () => {
+      active = false;
+    };
+  }, [session]);
+  useEffect(() => {
+    const el = messages.current;
+    if (el && !showHistory) el.scrollTop = el.scrollHeight;
+  }, [answer, expanded, showHistory, turns]);
+  useEffect(() => {
     if (!feed) return;
     stop();
     previewRequest.current++;
@@ -136,6 +176,28 @@ export function Pet({
   useEffect(() => {
     if (hidden) close();
   }, [hidden]);
+  const panelKey = useEffectEvent((event: KeyboardEvent) => {
+    if (suspended || event.defaultPrevented || event.repeat) return;
+    if (matchesShortcut(event, shortcut)) {
+      event.preventDefault();
+      if (expanded) close();
+      else {
+        setHidden(false);
+        dispatch("open");
+      }
+    } else if (
+      event.key === "Escape" &&
+      expanded &&
+      !(
+        event.target instanceof Element &&
+        event.target.closest(".reference-card")
+      )
+    ) {
+      event.preventDefault();
+      event.stopPropagation();
+      close();
+    }
+  });
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>;
     const awake = () => {
@@ -143,28 +205,7 @@ export function Pet({
       clearTimeout(timer);
       timer = setTimeout(() => dispatch("sleep"), prefs.sleepSeconds * 1000);
     };
-    const key = (event: KeyboardEvent) => {
-      if (suspended) return;
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "j") {
-        event.preventDefault();
-        if (expanded) close();
-        else {
-          setHidden(false);
-          dispatch("open");
-        }
-      } else if (
-        event.key === "Escape" &&
-        expanded &&
-        !(
-          event.target instanceof Element &&
-          event.target.closest(".reference-card")
-        )
-      ) {
-        event.preventDefault();
-        event.stopPropagation();
-        close();
-      }
-    };
+    const key = (event: KeyboardEvent) => panelKey(event);
     window.addEventListener("keydown", key, true);
     window.addEventListener("keydown", awake);
     window.addEventListener("pointerdown", awake);
@@ -177,13 +218,13 @@ export function Pet({
       window.removeEventListener("pointerdown", awake);
       window.removeEventListener("scroll", awake, true);
     };
-  }, [expanded, setHidden, prefs.sleepSeconds, suspended]);
+  }, [prefs.sleepSeconds]);
 
-  async function preference(value: typeof prefs) {
+  function preference(value: typeof prefs) {
     setPrefs(value);
-    await invoke("set_pet_preferences", { preferences: value }).catch((e) =>
-      setError(errorMessage(e)),
-    );
+    preferenceWrites.current = preferenceWrites.current
+      .then(() => invoke<void>("set_pet_preferences", { preferences: value }))
+      .catch((e) => setError(errorMessage(e)));
   }
   function requestStop() {
     const job = running.current;
@@ -243,9 +284,6 @@ export function Pet({
     };
     running.current = job;
     setAnswer("");
-    setAnalysis(null);
-    setCitations([]);
-    setMissing(false);
     setUsage("");
     setError("");
     setPreview(undefined);
@@ -272,10 +310,14 @@ export function Pet({
           dispatch("cancel");
           return;
         }
-        setAnswer(event.answer);
-        setCitations(event.citations);
-        setAnalysis(event.analysis);
-        setMissing(event.missing);
+        setAnswer("");
+        setTurns((current) =>
+          [
+            ...current.filter((item) => item.id !== event.turn.id),
+            event.turn,
+          ].slice(-30),
+        );
+        if (!event.saved) setHistoryError("本次回复未能写入本地对话记录");
         dispatch("done");
       }
       if (event.type === "cancelled" || event.type === "error") {
@@ -312,6 +354,10 @@ export function Pet({
   return (
     <div
       className={"companion" + (prefs.small ? " companion-small" : "")}
+      style={drag.style}
+      data-placed={drag.placed}
+      data-bubble-below={drag.below}
+      data-dragging={drag.moving}
       data-pet-state={state}
       data-viewport-blocks={context?.visibleBlockIds.length ?? 0}
     >
@@ -358,6 +404,39 @@ export function Pet({
               </button>
             </div>
           )}
+          {(turns.length > 0 || streaming || answer) && (
+            <div className="pet-thread">
+              {!!turns.length && (
+                <button
+                  className="quiet"
+                  aria-expanded={showHistory}
+                  onClick={() => setShowHistory(!showHistory)}
+                >
+                  {showHistory
+                    ? "收起对话记录"
+                    : `对话记录 · ${turns.length} 轮`}
+                </button>
+              )}
+              <div
+                className="pet-messages"
+                ref={messages}
+                aria-label="金毛对话记录"
+              >
+                {(showHistory ? turns : streaming ? [] : turns.slice(-1)).map(
+                  (turn) => (
+                    <ConversationTurn key={turn.id} turn={turn} jump={jump} />
+                  ),
+                )}
+                {state === "thinking" && <p role="status">等待回复…</p>}
+                {answer && (
+                  <p className="pet-answer" aria-live="polite">
+                    {answer}
+                  </p>
+                )}
+              </div>
+            </div>
+          )}
+          {historyError && <p role="status">{historyError}</p>}
           <label>
             你的问题
             <textarea
@@ -443,41 +522,6 @@ export function Pet({
               </div>
             </section>
           )}
-          {state === "thinking" && <p role="status">等待回复…</p>}
-          {answer && (
-            <p className="pet-answer" aria-live="polite">
-              {answer}
-            </p>
-          )}
-          {analysis && (
-            <section className="ai-analysis">
-              <blockquote>{analysis.originalSentence}</blockquote>
-              <p>{analysis.translation}</p>
-              <p>{analysis.mainStructure}</p>
-              <p>{analysis.explanation}</p>
-              <ul>
-                {analysis.components.map((item, i) => (
-                  <li key={i}>
-                    <strong>{item.text}</strong> · {item.role} ·{" "}
-                    {item.explanation}
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
-          {!!citations.length && (
-            <div className="actions">
-              {citations.map((citation) => (
-                <button
-                  key={citation.label}
-                  onClick={() => jump(citation.anchor)}
-                >
-                  原文 {citation.label}
-                </button>
-              ))}
-            </div>
-          )}
-          {missing && <p>部分引用无法定位。</p>}
           {usage && <small>{usage}</small>}
           {error && <p role="alert">{error}</p>}
           <footer className="actions">
@@ -515,6 +559,14 @@ export function Pet({
               />{" "}
               缩小金毛
             </label>
+            {prefs.position && (
+              <button
+                className="quiet"
+                onClick={() => preference({ ...prefs, position: null })}
+              >
+                恢复金毛默认位置
+              </button>
+            )}
             <label>
               休眠等待
               <select
@@ -536,8 +588,21 @@ export function Pet({
         type="button"
         aria-expanded={expanded}
         aria-label="伴读宠物"
+        title="点击展开伴读，拖动移动位置"
         disabled={suspended}
-        onClick={() => (expanded ? close() : dispatch("open"))}
+        onPointerDown={drag.start}
+        onPointerMove={drag.move}
+        onPointerUp={drag.complete}
+        onPointerCancel={drag.cancel}
+        onLostPointerCapture={drag.cancel}
+        onClick={(event) => {
+          if (event.detail && drag.suppressClick.current) {
+            drag.suppressClick.current = false;
+            return;
+          }
+          if (expanded) close();
+          else dispatch("open");
+        }}
       >
         <img
           src={portraits[state]}
@@ -549,5 +614,50 @@ export function Pet({
         />
       </button>
     </div>
+  );
+}
+
+function ConversationTurn({
+  turn,
+  jump,
+}: {
+  turn: Turn;
+  jump: (anchor: Anchor) => void;
+}) {
+  const { analysis, citations } = turn;
+  return (
+    <article className="pet-turn">
+      {turn.question && <p className="pet-question">{turn.question}</p>}
+      {turn.answer && <p className="pet-answer">{turn.answer}</p>}
+      {analysis && (
+        <section className="ai-analysis">
+          <blockquote>{analysis.originalSentence}</blockquote>
+          <p>{analysis.translation}</p>
+          <p>{analysis.mainStructure}</p>
+          <p>{analysis.explanation}</p>
+          <ul>
+            {analysis.components.map((item, i) => (
+              <li key={i}>
+                <strong>{item.text}</strong> · {item.role} · {item.explanation}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {!!citations.length && (
+        <div className="actions">
+          {citations.map((citation) => (
+            <button
+              className="quiet"
+              key={citation.label}
+              onClick={() => jump(citation.anchor)}
+            >
+              原文 {citation.label}
+            </button>
+          ))}
+        </div>
+      )}
+      {turn.missing && <small>部分引用无法定位。</small>}
+    </article>
   );
 }

@@ -14,6 +14,7 @@ export function SelectionTools({
   ask,
   highlight,
   annotate,
+  previewImage,
 }: {
   id: string;
   selected: Capture;
@@ -21,6 +22,7 @@ export function SelectionTools({
   ask?: (text: SelectedText) => void;
   highlight: (color: Color) => void;
   annotate: () => void;
+  previewImage?: () => void;
 }) {
   const [result, setResult] = useState<Definition | null>();
   const [status, setStatus] = useState("");
@@ -32,7 +34,7 @@ export function SelectionTools({
   const top =
     selected.box.top > window.innerHeight * 0.6
       ? selected.box.top - 8
-      : selected.box.bottom + 8;
+      : Math.min(selected.box.bottom + 8, window.innerHeight - 72);
   async function act(save: boolean) {
     setPending(true);
     setStatus("");
@@ -56,6 +58,7 @@ export function SelectionTools({
   return (
     <aside
       className="reading-popover selection-tools"
+      aria-label="划词工具"
       style={{
         left: Math.max(
           12,
@@ -71,45 +74,54 @@ export function SelectionTools({
         if (event.target instanceof HTMLButtonElement) event.preventDefault();
       }}
     >
-      <div className="actions">
+      <div className="actions selection-actions">
         <button
+          aria-expanded={mode === "colors"}
           onClick={() => setMode(mode === "colors" ? undefined : "colors")}
         >
           高光
         </button>
         <button onClick={annotate}>批注</button>
         {ask && <button onClick={() => ask(selected.text)}>问金毛</button>}
-        {isWord && (
-          <button
-            aria-label="更多划词操作"
-            onClick={() => setMode(mode === "more" ? undefined : "more")}
-          >
-            更多
-          </button>
-        )}
-        <button aria-label="关闭划词工具" onClick={close}>
-          ×
+        <button
+          aria-label="更多划词操作"
+          title="更多划词操作"
+          className="selection-overflow"
+          aria-expanded={mode === "more"}
+          onClick={() => setMode(mode === "more" ? undefined : "more")}
+        >
+          <span className="sr-only">更多</span>
         </button>
       </div>
       {mode === "colors" && <Palette choose={highlight} />}
-      {mode === "more" && isWord && (
-        <div className="actions">
-          <button disabled={pending} onClick={() => void act(false)}>
-            查词
-          </button>
-          <button disabled={pending} onClick={() => void act(true)}>
-            收藏
-          </button>
-        </div>
-      )}
-      {status && <div role="status">{status}</div>}
-      {result === null && <p>本地词典无匹配词条</p>}
-      {result && (
-        <section>
-          <strong>{result.word}</strong>
-          {result.phonetic && <span> /{result.phonetic}/</span>}
-          <p className="definition">{result.definition}</p>
-        </section>
+      {mode === "more" && (
+        <>
+          <div className="actions selection-more">
+            {isWord && (
+              <>
+                <button disabled={pending} onClick={() => void act(false)}>
+                  查词
+                </button>
+                <button disabled={pending} onClick={() => void act(true)}>
+                  收藏
+                </button>
+              </>
+            )}
+            {previewImage && <button onClick={previewImage}>查看图像</button>}
+            <button aria-label="关闭划词工具" onClick={close}>
+              关闭
+            </button>
+          </div>
+          {status && <div role="status">{status}</div>}
+          {result === null && <p>本地词典无匹配词条</p>}
+          {result && (
+            <section>
+              <strong>{result.word}</strong>
+              {result.phonetic && <span> /{result.phonetic}/</span>}
+              <p className="definition">{result.definition}</p>
+            </section>
+          )}
+        </>
       )}
     </aside>
   );

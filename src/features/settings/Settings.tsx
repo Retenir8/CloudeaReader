@@ -2,6 +2,8 @@ import { useState } from "react";
 import { StoragePanel } from "../../StoragePanel";
 import { ModelSettings } from "../companion/ModelSettings";
 import { SecuritySettings } from "../security/SecuritySettings";
+import { ShortcutSettings } from "./ShortcutSettings";
+import type { Shortcuts } from "./shortcuts";
 import {
   readingAppearance,
   saveAppearance,
@@ -13,10 +15,14 @@ export function Settings({
   native,
   activate,
   diagnostics,
+  shortcuts,
+  changeShortcuts,
 }: {
   native: boolean;
   activate: () => void;
   diagnostics?: () => void;
+  shortcuts: Shortcuts;
+  changeShortcuts: (shortcuts: Shortcuts) => void;
 }) {
   const [appearance, setAppearance] = useState(readingAppearance);
   const [message, setMessage] = useState("");
@@ -64,6 +70,7 @@ export function Settings({
       </section>
       {native && (
         <>
+          <ShortcutSettings shortcuts={shortcuts} change={changeShortcuts} />
           <section className="settings-section">
             <h2>AI 共读 · BYOK</h2>
             <ModelSettings />

@@ -56,10 +56,15 @@ pub struct Request {
     pub selection: Option<Anchor>,
     pub include_history: bool,
 }
-#[derive(Clone)]
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Turn {
+    pub id: String,
     pub question: String,
     pub answer: String,
+    pub citations: Vec<Citation>,
+    pub analysis: Option<SentenceAnalysis>,
+    pub missing: bool,
 }
 
 #[derive(Clone)]
@@ -73,7 +78,7 @@ pub struct Prepared {
     pub action: Action,
 }
 
-#[derive(Serialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Citation {
     pub label: String,
@@ -118,11 +123,26 @@ pub fn prepare(
     if question.len() > 3000 || (question.is_empty() && matches!(request.action, Action::Ask)) {
         return Err(INVALID);
     }
-    let tier = request.tier.unwrap_or_else(|| request.action.tier());
-    let config: Configuration = store
-        .repository
-        .setting(tier.setting())?
-        .ok_or(config::UNCONFIGURED)?;
+    let preferred = request.tier.unwrap_or_else(|| request.action.tier());
+    let preferred_config = store.repository.setting(preferred.setting())?;
+    let (tier, config): (Tier, Configuration) = match preferred_config {
+        Some(config) => (preferred, config),
+        None if request.tier.is_none() => {
+            let alternate = if matches!(preferred, Tier::Light) {
+                Tier::Deep
+            } else {
+                Tier::Light
+            };
+            (
+                alternate,
+                store
+                    .repository
+                    .setting(alternate.setting())?
+                    .ok_or(config::UNCONFIGURED)?,
+            )
+        }
+        None => return Err(config::UNCONFIGURED),
+    };
     config.profile.allowed(store.repository.network_mode()?)?;
     if config.profile.protocol != config::Protocol::Ollama {
         store.require_remote_license()?;
@@ -195,10 +215,15 @@ pub fn prepare(
     if request.include_history && !history.is_empty() {
         prompt.push_str("\n近期对话\n");
         for turn in history.iter().rev().take(3).rev() {
+            let answer = turn
+                .analysis
+                .as_ref()
+                .map_or(turn.answer.as_str(), |a| a.explanation.as_str());
+            let answer = CITATION.replace_all(answer, "");
             let line = format!(
                 "问：{}\n答：{}\n",
                 clip(&turn.question, 320),
-                clip(&turn.answer, 690)
+                clip(&answer, 690)
             );
             if prompt.len() + line.len() + system.len() <= MAX_INPUT_BYTES {
                 prompt.push_str(&line);

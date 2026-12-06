@@ -85,6 +85,10 @@ license_status 返回设备哈希、有效状态、权限与到期时间。insta
 
 Phase 06 的演示命令已撤下。金毛状态通过 `send_ai` 的真实 Channel 驱动，并以 `cancel_ai` 停止本次请求。外观通过 `get_pet_preferences`、`set_pet_preferences` 读写。`reading_statistics` 新增 `recent`，从加密库中的阅读记录与在库文献生成。
 
+会话范围的 `get_ai_conversation({sessionId})` 返回当前文献最近 30 个已完成的问答。迁移 010 在 SQLCipher 保存问答及通过校验的来源锚点，删除文献时清除对应记录。`send_ai` 完成事件包含 `turn` 与 `saved`。附带历史须由用户主动开启，Rust 最多取最近 3 轮并将实际消息显示在发送预览中。
+
+`get_shortcuts` 和 `set_shortcuts` 读写阅读与导入快捷键。Rust 拒绝冲突组合。金毛偏好的可选 `position` 字段保存窗口内归一化位置，旧记录按默认停靠位置打开。
+
 ## UI V3 · 书架
 
 library_sidebar({scope}) 返回范围内标签计数与文件夹。query_library({query}) 在 Rust 中组合搜索、目录子树和标签交集。save_folder、delete_folder、save_library_tag、delete_library_tag 及 organize_documents 在加密数据库内执行。start_import 可附带 placement。

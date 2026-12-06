@@ -20,6 +20,11 @@ import { Preview } from "../Reader/Preview";
 import { WordBook } from "../../features/reading-tools/WordBook";
 import type { Anchor } from "../../features/reading-tools/anchors";
 import { Settings } from "../../features/settings/Settings";
+import {
+  defaultShortcuts,
+  matchesShortcut,
+  type Shortcuts,
+} from "../../features/settings/shortcuts";
 import { Activation } from "../../features/security/SecuritySettings";
 import { Statistics } from "../../features/statistics/Statistics";
 import { errorMessage } from "../../services/ipc";
@@ -38,6 +43,7 @@ const limit = 60;
 
 export function Bookshelf({ diagnostics }: { diagnostics?: () => void }) {
   const native = isTauri();
+  const [shortcuts, setShortcuts] = useState(defaultShortcuts);
   const [sidebar, setSidebar] = useState(empty);
   const [data, setData] = useState<LibraryPage>({ papers: [], total: 0 });
   const [scope, setScope] = useState("all");
@@ -68,6 +74,12 @@ export function Bookshelf({ diagnostics }: { diagnostics?: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const currentFolder = sidebar.folders.find((folder) => folder.id === scope);
   const reload = useCallback(() => refresh((n) => n + 1), []);
+  useEffect(() => {
+    if (!native) return;
+    void invoke<Shortcuts>("get_shortcuts")
+      .then(setShortcuts)
+      .catch(() => {});
+  }, [native]);
   useEffect(() => {
     if (view !== "library") heading.current?.focus({ preventScroll: true });
   }, [view]);
@@ -194,8 +206,8 @@ export function Bookshelf({ diagnostics }: { diagnostics?: () => void }) {
     const key = (e: KeyboardEvent) => {
       if (
         !opened &&
-        (e.ctrlKey || e.metaKey) &&
-        e.key.toLowerCase() === "o" &&
+        !e.repeat &&
+        matchesShortcut(e, shortcuts.import) &&
         !busy.current
       ) {
         e.preventDefault();
@@ -205,7 +217,7 @@ export function Bookshelf({ diagnostics }: { diagnostics?: () => void }) {
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
-  }, [opened, showImport]);
+  }, [opened, showImport, shortcuts.import]);
 
   async function pick(target: string | null) {
     try {
@@ -273,6 +285,7 @@ export function Bookshelf({ diagnostics }: { diagnostics?: () => void }) {
         key={opened.id}
         paper={opened}
         initialAnchor={initialAnchor}
+        shortcuts={shortcuts}
         back={() => {
           setOpened(null);
           setInitialAnchor(undefined);
@@ -359,6 +372,8 @@ export function Bookshelf({ diagnostics }: { diagnostics?: () => void }) {
               native={native}
               activate={() => setView("activation")}
               diagnostics={diagnostics}
+              shortcuts={shortcuts}
+              changeShortcuts={setShortcuts}
             />
           )}
         </section>

@@ -28,6 +28,9 @@ use marks_commands::*;
 #[path = "commands/pet.rs"]
 mod pet_commands;
 use pet_commands::*;
+#[path = "commands/shortcuts.rs"]
+mod shortcut_commands;
+use shortcut_commands::*;
 #[path = "commands/statistics.rs"]
 mod statistics_commands;
 use statistics_commands::*;
@@ -156,12 +159,15 @@ fn main() {
             sync_reader_context,
             get_pet_preferences,
             set_pet_preferences,
+            get_shortcuts,
+            set_shortcuts,
             ai_profile,
             save_ai_profile,
             remove_ai_profile,
             test_ai_profile,
             prepare_ai,
             send_ai,
+            get_ai_conversation,
             cancel_ai,
             reading_tick,
             reading_statistics,

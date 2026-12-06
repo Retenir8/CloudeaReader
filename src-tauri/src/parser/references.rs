@@ -104,7 +104,101 @@ pub fn targets(blocks: &[Block]) -> HashMap<String, Option<&Block>> {
     targets
 }
 
-pub fn attach_regions(blocks: &mut [Block], images: &[Rect], rules: &[Rect]) {
+fn merge(a: Rect, b: Rect) -> Rect {
+    let x = a.x.min(b.x);
+    let y = a.y.min(b.y);
+    Rect {
+        x,
+        y,
+        w: a.right().max(b.right()) - x,
+        h: a.bottom().max(b.bottom()) - y,
+    }
+}
+
+fn overlaps_columns(a: Rect, b: Rect) -> bool {
+    (a.right().min(b.right()) - a.x.max(b.x)) >= 0.4 * a.w.min(b.w)
+}
+
+fn figure_region(caption: Rect, images: &[Rect], graphics: &[Rect], text: &[Rect]) -> Option<Rect> {
+    let near = |r: Rect| {
+        let gap = caption.y - r.bottom();
+        (-0.006..0.12).contains(&gap) && overlaps_columns(caption, r)
+    };
+    let clear = |r: Rect| {
+        !text.iter().any(|t| {
+            overlaps_columns(*t, r) && t.y >= r.bottom() - 0.004 && t.bottom() < caption.y - 0.004
+        })
+    };
+    let mut bitmaps = images
+        .iter()
+        .copied()
+        .filter(|r| near(*r) && r.w >= 0.08 && (0.03..=0.75).contains(&r.h) && clear(*r));
+    if let Some(first) = bitmaps.next() {
+        return bitmaps.next().is_none().then_some(first);
+    }
+    // The nearest graphic establishes the panel above the caption. Expand only
+    // through connected geometry, so a neighbouring column cannot join it.
+    let mut candidates: Vec<_> = graphics
+        .iter()
+        .copied()
+        .filter(|r| {
+            r.bottom() <= caption.y + 0.006
+                && r.y >= caption.y - 0.65
+                && r.w < 0.97
+                && r.h < 0.72
+                && r.intersects(Rect {
+                    x: (caption.x - 0.12).max(0.),
+                    y: (caption.y - 0.65).max(0.),
+                    w: (caption.w + 0.24).min(1.),
+                    h: 0.66,
+                })
+        })
+        .collect();
+    if candidates.len() > 1000 {
+        return None;
+    }
+    let seed = candidates
+        .iter()
+        .enumerate()
+        .filter(|(_, r)| near(**r) && r.w.max(r.h) >= 0.055)
+        .max_by(|(_, a), (_, b)| a.bottom().total_cmp(&b.bottom()))?
+        .0;
+    let mut region = candidates.swap_remove(seed);
+    loop {
+        let around = Rect {
+            x: region.x - 0.025,
+            y: region.y - 0.025,
+            w: region.w + 0.05,
+            h: region.h + 0.05,
+        };
+        let Some(next) = candidates.iter().position(|rect| around.intersects(*rect)) else {
+            break;
+        };
+        region = merge(region, candidates.swap_remove(next));
+        if region.w > 0.94 || region.h > 0.65 {
+            return None;
+        }
+    }
+    (near(region)
+        && clear(region)
+        && region.w >= 0.09
+        && region.h >= 0.04
+        && !text.iter().any(|t| {
+            t.w >= 0.22
+                && t.h >= 0.035
+                && t.y < region.bottom() - 0.008
+                && t.bottom() > region.y
+                && overlaps_columns(*t, region)
+        }))
+    .then_some(region)
+}
+
+pub fn attach_regions(blocks: &mut [Block], images: &[Rect], rules: &[Rect], graphics: &[Rect]) {
+    let text: Vec<_> = blocks
+        .iter()
+        .filter(|b| caption(&b.text).is_none())
+        .map(|b| b.rect)
+        .collect();
     for block in blocks.iter_mut() {
         let Some(key) = caption(&block.text) else {
             continue;
@@ -115,18 +209,7 @@ pub fn attach_regions(blocks: &mut [Block], images: &[Rect], rules: &[Rect]) {
             delta < 0.16 && (r.x - caption.x).abs() < 0.18
         };
         if key.starts_with("figure:") {
-            let mut nearby = images.iter().copied().filter(|r| {
-                let gap = caption.y - r.bottom();
-                r.h >= 0.03
-                    && r.h <= 0.75
-                    && r.w >= 0.08
-                    && (-0.003..0.075).contains(&gap)
-                    && aligned(*r)
-            });
-            let first = nearby.next();
-            if nearby.next().is_none() {
-                block.visual_region = first;
-            }
+            block.visual_region = figure_region(caption, images, graphics, &text);
         } else {
             let mut borders: Vec<Rect> = rules
                 .iter()
@@ -218,9 +301,9 @@ mod tests {
             w: 0.4,
             h: 0.33,
         };
-        attach_regions(&mut blocks[..1], &[region, region], &[]);
+        attach_regions(&mut blocks[..1], &[region, region], &[], &[]);
         assert!(blocks[0].visual_region.is_none());
-        attach_regions(&mut blocks[..1], &[region], &[]);
+        attach_regions(&mut blocks[..1], &[region], &[], &[]);
         assert!(blocks[0].visual_region.is_some());
     }
 }

@@ -97,12 +97,19 @@ pub async fn sync_reader_context(
 pub struct PetPreferences {
     small: bool,
     sleep_seconds: u32,
+    position: Option<PetPosition>,
+}
+#[derive(serde::Serialize, serde::Deserialize)]
+struct PetPosition {
+    x: f32,
+    y: f32,
 }
 impl Default for PetPreferences {
     fn default() -> Self {
         Self {
             small: false,
             sleep_seconds: 60,
+            position: None,
         }
     }
 }
@@ -118,7 +125,11 @@ pub async fn set_pet_preferences(
     state: State<'_, AppState>,
     preferences: PetPreferences,
 ) -> Result<()> {
-    if !matches!(preferences.sleep_seconds, 60 | 120 | 300) {
+    if !matches!(preferences.sleep_seconds, 60 | 120 | 300)
+        || preferences.position.as_ref().is_some_and(|position| {
+            !(0.0..=1.0).contains(&position.x) || !(0.0..=1.0).contains(&position.y)
+        })
+    {
         return Err(INVALID);
     }
     crate::library_commands::run(state, move |s| {

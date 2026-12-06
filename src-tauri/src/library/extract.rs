@@ -161,6 +161,7 @@ fn extract() -> Option<()> {
                     .any(|b| cloudea_reader::parser::references::caption(&b.text).is_some())
                 {
                     let mut images = Vec::new();
+                    let mut graphics = Vec::new();
                     let mut rules = Vec::new();
                     for j in 0..count_objects(p).min(10000) {
                         let object = object_at(p, j);
@@ -168,7 +169,7 @@ fn extract() -> Option<()> {
                             continue;
                         }
                         let kind = object_type(object);
-                        if !matches!(kind, 2 | 3) {
+                        if !matches!(kind, 2..=5) {
                             continue;
                         }
                         let (mut l, mut b, mut r, mut top) = (0., 0., 0., 0.);
@@ -214,14 +215,18 @@ fn extract() -> Option<()> {
                         }
                         if kind == 3 {
                             images.push(rect);
-                        } else if rect.w > 0.12 && rect.h < 0.003 {
-                            rules.push(rect);
+                        } else {
+                            graphics.push(rect);
+                            if kind == 2 && rect.w > 0.12 && rect.h < 0.003 {
+                                rules.push(rect);
+                            }
                         }
                     }
                     cloudea_reader::parser::references::attach_regions(
                         &mut blocks,
                         &images,
                         &rules,
+                        &graphics,
                     );
                 }
                 if n < 160 && !blocks.is_empty() {

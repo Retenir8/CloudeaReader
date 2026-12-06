@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { invoke } from "@tauri-apps/api/core";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -28,7 +35,10 @@ import {
 } from "../../features/reading-tools/references";
 import { useDocumentIndex } from "../../features/reading-tools/useDocumentIndex";
 import { Pet, type Feed } from "../../features/companion/Pet";
-import { FrameSelection } from "../../features/companion/FrameSelection";
+import {
+  FrameSelection,
+  type FrameCrop,
+} from "../../features/companion/FrameSelection";
 import { useReadingContext } from "../../features/companion/useReadingContext";
 import { useReadingClock } from "../../features/statistics/useReadingClock";
 import { ReadingDetail } from "../../features/statistics/Statistics";
@@ -44,6 +54,11 @@ import {
 } from "../../features/reading-tools/annotations";
 import { fromPdfRect, toPdfRect } from "../../features/reading-tools/geometry";
 import { useReaderViewport } from "./useReaderViewport";
+import { useWheelZoom } from "./useWheelZoom";
+import {
+  matchesShortcut,
+  type Shortcuts,
+} from "../../features/settings/shortcuts";
 import type { Mention } from "../../features/reading-tools/references";
 import {
   readingAppearance,
@@ -62,12 +77,18 @@ export function Preview({
   paper,
   back,
   initialAnchor,
+  shortcuts,
 }: {
   paper: Paper;
   back: () => void;
   initialAnchor?: Anchor;
+  shortcuts: Shortcuts;
 }) {
   const [reflow, setReflow] = useState(false);
+  const [flowFont, setFlowFont] = useState(19);
+  const flowZoomAnchor = useRef<
+    { block: HTMLElement; fraction: number; y: number } | undefined
+  >(undefined);
   const root = useRef<HTMLElement>(null);
   const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
   const [selection, setSelection] = useState<Capture | null>(null);
@@ -77,7 +98,7 @@ export function Preview({
   }>();
   const [toolError, setToolError] = useState("");
   const [petHidden, setPetHidden] = useState(false);
-  const [framing, setFraming] = useState(false);
+  const [framing, setFraming] = useState<false | "text" | "image">(false);
   const [feed, setFeed] = useState<Feed>();
   const feedNumber = useRef(0);
   const [indexRequested, setIndexRequested] = useState(false);
@@ -94,6 +115,7 @@ export function Preview({
   const [resumeFlow, setResumeFlow] = useState<FlowPosition>();
   const [flowEntry, setFlowEntry] = useState(0);
   const exitReflow = useRef<(() => void) | null>(null);
+  const navigation = useRef(0);
   function toggleReflow() {
     reference.close();
     setResumeFlow(undefined);
@@ -104,20 +126,34 @@ export function Preview({
     setReflow(false);
     setSelection(null);
     window.getSelection()?.removeAllRanges();
-    const pageView = viewer.current?.getPageView(pageIndex);
-    if (!pageView || !viewer.current) return;
-    const viewport =
-      pageView.pdfPage?.getViewport({ scale: 1 }) ?? pageView.viewport;
-    const [x, y] = viewport.convertToPdfPoint(
-      region.x * viewport.width,
-      region.y * viewport.height,
-    );
-    viewer.current.scrollPageIntoView({
-      pageNumber: pageIndex + 1,
-      destArray: [null, { name: "XYZ" }, x, y, null],
-    });
-    if (host.current) host.current.scrollTop -= 72;
-    setHighlight(regions.length ? { pageIndex, regions } : undefined);
+    const request = ++navigation.current;
+    const view = viewer.current;
+    const pageView = view?.getPageView(pageIndex);
+    if (!pageView || !view) return;
+    const jump = (source: NonNullable<typeof pageView.pdfPage>) => {
+      if (viewer.current !== view || request !== navigation.current) return;
+      if (!pageView.pdfPage) pageView.setPdfPage(source);
+      const viewport = source.getViewport({ scale: 1 });
+      const [x, y] = viewport.convertToPdfPoint(
+        region.x * viewport.width,
+        region.y * viewport.height,
+      );
+      view.scrollPageIntoView({
+        pageNumber: pageIndex + 1,
+        destArray: [null, { name: "XYZ" }, x, y, null],
+      });
+      if (host.current) host.current.scrollTop -= 72;
+      setHighlight(regions.length ? { pageIndex, regions } : undefined);
+    };
+    if (pageView.pdfPage) jump(pageView.pdfPage);
+    else
+      void view.pdfDocument
+        ?.getPage(pageIndex + 1)
+        .then(jump)
+        .catch(() => {
+          if (request === navigation.current)
+            setToolError("无法打开引用所在页");
+        });
   }
   function original(b?: Block) {
     if (b) goTo(b.pageIndex, b.rect);
@@ -128,8 +164,12 @@ export function Preview({
     if (anchor.regions[0])
       goTo(anchor.pageIndex, anchor.regions[0], anchor.regions);
   }
-  function jumpToReference(anchor: Anchor, region: Rect | null) {
-    if (latest.current) {
+  function jumpToReference(
+    anchor: Anchor,
+    region: Rect | null,
+    keepOpen = false,
+  ) {
+    if (latest.current && !returnPosition) {
       const block = reflow
         ? Array.from(
             root.current?.querySelectorAll<HTMLElement>(
@@ -148,13 +188,35 @@ export function Preview({
           : undefined,
       });
     }
-    reference.close();
+    if (!keepOpen) reference.close();
     const target = region ?? anchor.regions[0];
     if (target)
       goTo(anchor.pageIndex, target, region ? [region] : anchor.regions);
   }
+  function beginFrame(kind: "text" | "image") {
+    clearSelection();
+    setToolError("");
+    setMenu(false);
+    setFraming(kind);
+  }
+  function previewFrame(crop: FrameCrop | null) {
+    setFraming(false);
+    const viewport = crop && viewports(crop.pageIndex);
+    if (!crop || !viewport) {
+      setToolError("请在原版 PDF 页面内框选要显示的图像");
+      return;
+    }
+    const region = fromPdfRect(
+      toPdfRect(crop.rect, viewport.current),
+      viewport.original,
+    );
+    closeChat.current?.();
+    reference.openPicture({ pageIndex: crop.pageIndex, region }, crop.box);
+  }
   function returnToReading() {
     if (!returnPosition || !viewer.current) return;
+    navigation.current++;
+    reference.close();
     const { pdf: saved, flow } = returnPosition;
     viewer.current.scrollPageIntoView({
       pageNumber: saved.pageIndex + 1,
@@ -260,6 +322,21 @@ export function Preview({
     goTo(span.anchor.pageIndex, rectangles[0], rectangles);
   }
   const mentions = useMentions(paper.id, page - 1, index.ready);
+  const otherPageMentions = useMentions(
+    paper.id,
+    selection?.text.pageIndex ?? 0,
+    index.ready && !!selection && selection.text.pageIndex !== page - 1,
+  );
+  const selectedReference =
+    selection &&
+    (selection.text.pageIndex === page - 1 ? mentions : otherPageMentions).find(
+      (item) =>
+        /^(figure|table):/.test(item.key) &&
+        selection.text.quote
+          .trim()
+          .replace(/[.,;。]+$/, "")
+          .toLowerCase() === item.label.toLowerCase(),
+    );
   const pet = useReadingContext({
     id: paper.id,
     root,
@@ -313,19 +390,59 @@ export function Preview({
     if (latest.current) latest.current.theme = t;
   };
   const fit = () => {
+    if (reflow) {
+      setFlowFont(19);
+      return;
+    }
     setManualZoom(false);
     requestAnimationFrame(() => {
       if (viewer.current) viewer.current.currentScaleValue = "page-width";
     });
   };
-  const zoom = (factor: number) => {
-    setManualZoom(true);
-    if (viewer.current)
-      viewer.current.currentScale = Math.max(
-        0.25,
-        Math.min(4, viewer.current.currentScale * factor),
-      );
+  const zoom = (factor: number, origin?: [number, number]) => {
+    if (reflow) {
+      const desired = flowFont * factor;
+      const size = Math.max(15, Math.min(26, Math.round(desired * 10) / 10));
+      if (size === flowFont) return desired <= 15 || desired >= 26;
+      const y = origin?.[1] ?? 115;
+      const block = Array.from(
+        root.current?.querySelectorAll<HTMLElement>(".reflow [data-block]") ??
+          [],
+      ).find((element) => element.getBoundingClientRect().bottom >= y);
+      if (block) {
+        const box = block.getBoundingClientRect();
+        flowZoomAnchor.current = {
+          block,
+          fraction: Math.max(0, (y - box.top) / Math.max(1, box.height)),
+          y,
+        };
+      }
+      setFlowFont(size);
+      return true;
+    }
+    const view = viewer.current;
+    if (view?.currentScale) {
+      const desired = view.currentScale * factor;
+      const next = Math.max(0.25, Math.min(4, Math.round(desired * 100) / 100));
+      if (next === view.currentScale) return desired <= 0.25 || desired >= 4;
+      setManualZoom(true);
+      view.updateScale({
+        scaleFactor: next / view.currentScale,
+        origin,
+        drawingDelay: origin ? 90 : undefined,
+      });
+    }
+    return true;
   };
+  useLayoutEffect(() => {
+    const anchor = flowZoomAnchor.current;
+    const scroller = root.current?.querySelector<HTMLElement>(".reflow");
+    if (!anchor || !scroller) return;
+    flowZoomAnchor.current = undefined;
+    const box = anchor.block.getBoundingClientRect();
+    scroller.scrollTop += box.top + box.height * anchor.fraction - anchor.y;
+  }, [flowFont]);
+  useWheelZoom(root, zoom);
   const full = async () => {
     try {
       const w = getCurrentWindow();
@@ -447,46 +564,43 @@ export function Preview({
     };
     // Reader sessions remount when the paper changes.
   }, [paper, initialAnchor]);
-  useEffect(() => {
-    const key = (e: KeyboardEvent) => {
-      if (e.key === "F11") {
-        e.preventDefault();
-        void full();
-      } else if (e.key === "Escape") {
-        setMenu(false);
-        setFraming(false);
-        void getCurrentWindow()
-          .setFullscreen(false)
-          .catch(() => {});
-      } else if (e.ctrlKey || e.metaKey) {
-        switch (e.key.toLowerCase()) {
-          case "k":
-            e.preventDefault();
-            setMenu((m) => !m);
-            break;
-          case "r":
-            if (e.shiftKey) {
-              e.preventDefault();
-              setFraming(false);
-              toggleReflow();
-            }
-            break;
-          case "+":
-          case "=":
-            e.preventDefault();
-            zoom(1.25);
-            break;
-          case "-":
-            e.preventDefault();
-            zoom(0.8);
-            break;
-          case "0":
-            e.preventDefault();
-            fit();
-            break;
-        }
+  const readerKey = useEffectEvent((e: KeyboardEvent) => {
+    if (e.defaultPrevented) return;
+    if (matchesShortcut(e, shortcuts.fullscreen)) {
+      e.preventDefault();
+      if (!e.repeat) void full();
+    } else if (e.key === "Escape") {
+      if (selection) {
+        clearSelection();
+        return;
       }
-    };
+      setMenu(false);
+      setFraming(false);
+      void getCurrentWindow()
+        .setFullscreen(false)
+        .catch(() => {});
+    } else if (matchesShortcut(e, shortcuts.settings)) {
+      e.preventDefault();
+      if (!e.repeat) setMenu((open) => !open);
+    } else if (matchesShortcut(e, shortcuts.reflow)) {
+      e.preventDefault();
+      if (!e.repeat) {
+        setFraming(false);
+        toggleReflow();
+      }
+    } else if (matchesShortcut(e, shortcuts.zoomIn)) {
+      e.preventDefault();
+      zoom(1.25);
+    } else if (matchesShortcut(e, shortcuts.zoomOut)) {
+      e.preventDefault();
+      zoom(0.8);
+    } else if (matchesShortcut(e, shortcuts.fit)) {
+      e.preventDefault();
+      if (!e.repeat) fit();
+    }
+  });
+  useEffect(() => {
+    const key = (event: KeyboardEvent) => readerKey(event);
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   }, []);
@@ -574,6 +688,8 @@ export function Preview({
           page={page}
           pages={pages}
           resume={resumeFlow}
+          font={flowFont}
+          setFont={setFlowFont}
           initialY={(() => {
             const el = host.current?.querySelector<HTMLElement>(
               `[data-page-number="${page}"]`,
@@ -646,7 +762,9 @@ export function Preview({
           <div className="actions">
             <button onClick={() => zoom(0.8)}>缩小</button>
             <button onClick={() => zoom(1.25)}>放大</button>
-            <button onClick={fit}>适应宽度</button>
+            <button onClick={fit}>
+              {reflow ? "恢复默认字号" : "适应宽度"}
+            </button>
             <button
               onClick={() => {
                 if (viewer.current)
@@ -672,17 +790,10 @@ export function Preview({
               </button>
             )}
             {!reflow && (
-              <button
-                onClick={() => {
-                  window.getSelection()?.removeAllRanges();
-                  setToolError("");
-                  setSelection(null);
-                  setMenu(false);
-                  setFraming(true);
-                }}
-              >
-                框选文字
-              </button>
+              <>
+                <button onClick={() => beginFrame("text")}>框选文字</button>
+                <button onClick={() => beginFrame("image")}>框选图像</button>
+              </>
             )}
             <label>
               跳页{" "}
@@ -745,7 +856,7 @@ export function Preview({
           )}
         </section>
       )}
-      {framing && (
+      {framing === "text" && (
         <FrameSelection
           cancel={() => setFraming(false)}
           complete={(capture) => {
@@ -756,6 +867,21 @@ export function Preview({
           }}
         />
       )}
+      {framing === "image" && (
+        <FrameSelection
+          kind="image"
+          cancel={() => setFraming(false)}
+          complete={previewFrame}
+          browse={(x, y, mode) => {
+            const frame = host.current;
+            if (frame) {
+              const unit =
+                mode === 1 ? 16 : mode === 2 ? frame.clientHeight : 1;
+              frame.scrollBy(x * unit, y * unit);
+            }
+          }}
+        />
+      )}
       {selection && (
         <SelectionTools
           key={JSON.stringify(selection.text)}
@@ -763,6 +889,14 @@ export function Preview({
           selected={selection}
           ask={(text) => void askPet(text)}
           close={clearSelection}
+          previewImage={
+            selectedReference
+              ? () => {
+                  openReference(selectedReference, selection.box, true);
+                  clearSelection();
+                }
+              : undefined
+          }
           highlight={(color) =>
             void marks
               .create(selection.spans ?? [{ selection: selection.text }], color)
@@ -849,6 +983,10 @@ export function Preview({
           pdf={pdf}
           close={() => reference.close(true)}
           jump={jumpToReference}
+          frame={(anchor) => {
+            jumpToReference(anchor, null);
+            beginFrame("image");
+          }}
           hold={reference.hold}
           leave={reference.leave}
           pin={reference.pin}
@@ -865,10 +1003,15 @@ export function Preview({
       <Pet
         context={pet.context}
         onExpanded={setChatOpen}
-        suspended={!!editor}
+        suspended={!!editor || !!framing}
         closeRef={closeChat}
-        jump={jumpToAnchor}
+        jump={(anchor) => {
+          void invoke<Anchor>("resolve_anchor", { anchor })
+            .then(jumpToAnchor)
+            .catch(() => setToolError("这条对话引用的原文位置已不可用"));
+        }}
         session={pet.session}
+        shortcut={shortcuts.pet}
         feed={feed}
         hidden={petHidden}
         setHidden={setPetHidden}

@@ -12,11 +12,13 @@ export type Mention = {
   label: string;
 };
 type Target = { anchor: Anchor; region: Rect | null; caption: string };
+type Picture = { pageIndex: number; region: Rect };
 type Trigger = {
   key: string;
   label: string;
   box: DOMRect;
   source?: HTMLElement;
+  picture?: Picture;
 };
 export type ReferenceTrigger = (
   mention: Mention,
@@ -92,6 +94,11 @@ export function useReferencePreview() {
     shown,
     fixed,
     open,
+    openPicture(picture: Picture, box: DOMRect) {
+      clearTimeout(timer.current);
+      setFixed(true);
+      setShown({ key: "picture", label: "图像预览", picture, box });
+    },
     leave,
     close,
     cache,
@@ -151,9 +158,9 @@ function RegionImage({
       if (!active || !element) return;
       const size = page.getViewport({ scale: 1 });
       const scale = Math.min(
-        6,
-        1100 / (size.width * region.w),
-        900 / (size.height * region.h),
+        8,
+        1600 / (size.width * region.w),
+        1200 / (size.height * region.h),
       );
       const viewport = page.getViewport({ scale });
       element.width = Math.ceil(viewport.width * region.w);
@@ -199,6 +206,7 @@ export function ReferencePreview({
   pdf,
   close,
   jump,
+  frame,
   hold,
   leave,
   pin,
@@ -211,7 +219,8 @@ export function ReferencePreview({
   fixed: boolean;
   pdf: PDFDocumentProxy | null;
   close: () => void;
-  jump: (anchor: Anchor, region: Rect | null) => void;
+  jump: (anchor: Anchor, region: Rect | null, keepOpen?: boolean) => void;
+  frame: (anchor: Anchor) => void;
   hold: () => void;
   leave: () => void;
   pin: () => void;
@@ -221,9 +230,12 @@ export function ReferencePreview({
 }) {
   const [target, setTarget] = useState(() => cache.get(trigger.key));
   const [error, setError] = useState("");
+  const [large, setLarge] = useState(!!trigger.picture);
+  const visual = /^(figure|table):/.test(trigger.key);
   const panel = useRef<HTMLElement>(null);
   useEffect(() => {
-    if ((!fixed && !docked) || cache.has(trigger.key)) return;
+    if (trigger.picture || (!fixed && !docked) || cache.has(trigger.key))
+      return;
     let active = true;
     void invoke<Target | null>("get_reference_target", { id, key: trigger.key })
       .then((value) => {
@@ -241,7 +253,7 @@ export function ReferencePreview({
     return () => {
       active = false;
     };
-  }, [id, trigger.key, fixed, docked, cache]);
+  }, [id, trigger.key, trigger.picture, fixed, docked, cache]);
   useEffect(() => {
     if (fixed) panel.current?.focus({ preventScroll: true });
   }, [fixed, trigger]);
@@ -258,6 +270,13 @@ export function ReferencePreview({
         查看 {trigger.label}
       </button>
     );
+  const picture =
+    trigger.picture ??
+    (target?.region && {
+      pageIndex: target.anchor.pageIndex,
+      region: target.region,
+    });
+  const width = large ? Math.min(392, Math.max(224, gutter - 38)) : 224;
   return (
     <aside
       className="reading-popover reference-card"
@@ -265,13 +284,18 @@ export function ReferencePreview({
       ref={panel}
       tabIndex={-1}
       data-docked={docked}
+      data-enlarged={large}
       style={
         docked
           ? {
-              left: gutter - 248,
+              left: gutter - width - 24,
+              width,
               top: Math.max(
                 74,
-                Math.min(trigger.box.top, window.innerHeight * 0.51),
+                Math.min(
+                  trigger.box.top,
+                  window.innerHeight * (large ? 0.26 : 0.51),
+                ),
               ),
             }
           : undefined
@@ -292,21 +316,44 @@ export function ReferencePreview({
           ×
         </button>
       </header>
-      {target ? (
+      {picture && pdf && (
+        <RegionImage
+          key={`${picture.pageIndex}:${JSON.stringify(picture.region)}`}
+          pdf={pdf}
+          pageIndex={picture.pageIndex}
+          region={picture.region}
+        />
+      )}
+      {trigger.picture ? (
+        <small>原版 · 第 {trigger.picture.pageIndex + 1} 页</small>
+      ) : target ? (
         <>
           <p>{target.caption}</p>
-          {target.region && pdf ? (
-            <RegionImage
-              pdf={pdf}
-              pageIndex={target.anchor.pageIndex}
-              region={target.region}
-            />
-          ) : (
-            /^(figure|table):/.test(trigger.key) && (
-              <p>无法可靠定位完整区域，可跳到图表注释</p>
-            )
+          {visual && !target.region && (
+            <button onClick={() => frame(target.anchor)}>
+              定位图注并框选图像
+            </button>
           )}
-          <button onClick={() => jump(target.anchor, target.region)}>
+          {picture && (
+            <button
+              onClick={() => {
+                if (!fixed) pin();
+                setLarge(!large);
+              }}
+            >
+              {large ? "缩小预览" : "放大预览"}
+            </button>
+          )}
+          <button
+            onClick={() => {
+              const keepOpen = visual && !!target.region;
+              if (keepOpen) {
+                if (!fixed) pin();
+                setLarge(true);
+              }
+              jump(target.anchor, target.region, keepOpen);
+            }}
+          >
             查看原文 · 第 {target.anchor.pageIndex + 1} 页
           </button>
         </>

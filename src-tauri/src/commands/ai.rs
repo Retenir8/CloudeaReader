@@ -3,7 +3,7 @@ use cloudea_reader::{
     ai::{
         self,
         config::{self, Configuration, Profile, ProfileStatus, Protocol, Tier},
-        Citation, Prepared, Request, SentenceAnalysis, Turn,
+        Prepared, Request, Turn,
     },
     storage::{fault, library::INVALID, Fault, Result, BUSY, IO},
 };
@@ -18,7 +18,6 @@ use zeroize::Zeroizing;
 pub(crate) struct SessionAi {
     preview: Option<(Uuid, Instant, Prepared)>,
     active: Option<(Uuid, AbortHandle)>,
-    history: Vec<Turn>,
 }
 impl Drop for SessionAi {
     fn drop(&mut self) {
@@ -189,11 +188,17 @@ pub async fn prepare_ai(
     let session_id = uuid(&session_id)?;
     let sessions = sessions.inner().clone();
     let state = state.inner().clone();
-    let (document, context, history) = sessions.access(session_id, |s| {
-        (s.document.clone(), s.context.clone(), s.ai.history.clone())
-    })?;
+    let (document, context) =
+        sessions.access(session_id, |s| (s.document.clone(), s.context.clone()))?;
     tauri::async_runtime::spawn_blocking(move || {
-        let plan = state.with_store(|s| ai::prepare(s, &document, context, &history, request))?;
+        let plan = state.with_store(|s| {
+            let history = if request.include_history {
+                s.conversation(&document)?
+            } else {
+                vec![]
+            };
+            ai::prepare(s, &document, context, &history, request)
+        })?;
         let id = Uuid::new_v4();
         let preview = Preview {
             id: id.to_string(),
@@ -211,6 +216,16 @@ pub async fn prepare_ai(
     .await
     .map_err(|_| IO)?
 }
+#[tauri::command]
+pub async fn get_ai_conversation(
+    sessions: State<'_, ReadingSessions>,
+    state: State<'_, AppState>,
+    session_id: String,
+) -> Result<Vec<Turn>> {
+    let document = sessions.access(uuid(&session_id)?, |s| s.document.clone())?;
+    crate::library_commands::run(state, move |s| s.conversation(&document)).await
+}
+
 #[derive(Serialize)]
 #[serde(
     tag = "type",
@@ -227,10 +242,8 @@ pub enum AiEvent {
         output_tokens: u64,
     },
     Completed {
-        answer: String,
-        citations: Vec<Citation>,
-        missing: bool,
-        analysis: Option<SentenceAnalysis>,
+        turn: Box<Turn>,
+        saved: bool,
     },
     Cancelled,
     Error {
@@ -264,11 +277,12 @@ pub async fn send_ai(
         Ok(plan)
     })??;
     tauri::async_runtime::spawn(async move {
+        let credential_state = state.clone();
         let flow = async {
             let cfg = plan.config.clone();
             let tier = plan.tier;
             let secret = tauri::async_runtime::spawn_blocking(move || {
-                state.with_store(|s| {
+                credential_state.with_store(|s| {
                     let current: Option<Configuration> = s.repository.setting(tier.setting())?;
                     if current.as_ref() != Some(&cfg) {
                         return Err(PREVIEW);
@@ -310,7 +324,7 @@ pub async fn send_ai(
             Ok::<_, Fault>(answer)
         };
         let result = Abortable::new(flow, registration).await;
-        let terminal = sessions
+        let document = sessions
             .access(session_id, |s| {
                 if !s
                     .ai
@@ -320,36 +334,59 @@ pub async fn send_ai(
                 {
                     return None;
                 }
-                s.ai.active = None;
-                Some(match result {
-                    Err(_) => AiEvent::Cancelled,
-                    Ok(Err(error)) => AiEvent::Error { error },
-                    Ok(Ok(raw)) => {
-                        let (answer, citations, missing, analysis) =
-                            ai::validate_answer(&raw, &plan);
-                        s.ai.history.push(Turn {
-                            question: plan.question,
-                            answer: if analysis.is_some() {
-                                raw
-                            } else {
-                                answer.clone()
-                            },
-                        });
-                        if s.ai.history.len() > 6 {
-                            s.ai.history.remove(0);
-                        }
-                        AiEvent::Completed {
-                            answer,
-                            citations,
-                            missing,
-                            analysis,
-                        }
-                    }
-                })
+                let cancelled =
+                    s.ai.active
+                        .take()
+                        .is_some_and(|(_, handle)| handle.is_aborted());
+                Some((s.document.clone(), cancelled))
             })
             .ok()
             .flatten();
-        if let Some(terminal) = terminal {
+        let Some((document, cancelled)) = document else {
+            return;
+        };
+        let terminal = match result {
+            _ if cancelled => AiEvent::Cancelled,
+            Err(_) => AiEvent::Cancelled,
+            Ok(Err(error)) => AiEvent::Error { error },
+            Ok(Ok(raw)) => {
+                let (answer, citations, missing, analysis) = ai::validate_answer(&raw, &plan);
+                let question = if plan.question.is_empty() {
+                    match plan.action {
+                        ai::Action::Explain => "术语释义",
+                        ai::Action::Translate => "翻译所选原文",
+                        ai::Action::Analyze => "拆解所选句子",
+                        ai::Action::Ask => "文献问答",
+                    }
+                    .into()
+                } else {
+                    plan.question
+                };
+                let turn = Turn {
+                    id: id.to_string(),
+                    question,
+                    answer,
+                    citations,
+                    missing,
+                    analysis,
+                };
+                match tauri::async_runtime::spawn_blocking(move || {
+                    let saved = state
+                        .with_store(|s| s.record_ai_turn(&document, &turn))
+                        .is_ok();
+                    AiEvent::Completed {
+                        turn: Box::new(turn),
+                        saved,
+                    }
+                })
+                .await
+                {
+                    Ok(event) => event,
+                    Err(_) => AiEvent::Error { error: IO },
+                }
+            }
+        };
+        if sessions.access(session_id, |_| ()).is_ok() {
             let _ = events.send(terminal);
         }
     });

@@ -1,5 +1,6 @@
 mod blob;
 pub mod context;
+mod conversation;
 mod database;
 pub mod ir;
 mod keys;

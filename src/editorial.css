@@ -703,6 +703,21 @@
 .settings-section > button + button {
   margin-left: 8px;
 }
+.shortcut-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 0 20px;
+  margin-bottom: 12px;
+}
+.shortcut-settings .setting-row {
+  border-bottom: 1px solid var(--border);
+}
+.shortcut-settings .setting-row span {
+  color: var(--ink);
+}
+.shortcut-settings kbd {
+  font: 12px/1.4 var(--ui);
+}
 .activation-card {
   display: grid;
   width: min(460px, calc(100% - 32px));
@@ -887,6 +902,16 @@
   width: 224px;
   bottom: auto;
 }
+.editorial .reference-card[data-enlarged="true"] {
+  max-height: min(65vh, 570px);
+}
+.editorial .reference-card[data-enlarged="true"][data-docked="false"] {
+  width: min(380px, calc(100vw - 28px));
+}
+.editorial .reference-card[data-enlarged="true"] canvas {
+  width: 100%;
+  max-height: min(46vh, 446px);
+}
 .reference-peek,
 .reference-return {
   left: 14px;
@@ -1039,13 +1064,33 @@
 }
 .editorial .selection-tools {
   max-width: min(360px, calc(100vw - 24px));
-  padding: 6px;
+  padding: 3px;
 }
 .editorial .selection-tools button {
-  padding-inline: 6px;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  padding-inline: 9px;
 }
 .editorial .selection-tools .actions {
-  gap: 4px;
+  gap: 1px;
+}
+.editorial .selection-tools button:hover,
+.editorial .selection-tools button[aria-expanded="true"] {
+  background: var(--soft);
+}
+.selection-actions > button {
+  white-space: nowrap;
+}
+.selection-overflow::before {
+  content: "⋯";
+  font-size: 17px;
+}
+.selection-more {
+  border-top: 1px solid var(--border);
+}
+.selection-tools section {
+  margin: 4px 7px 6px;
 }
 .editorial .note-editor {
   right: 20px;
@@ -1081,18 +1126,47 @@
 }
 
 .editorial .companion {
+  --pet-size: 78px;
+  --bubble-width: min(288px, calc(100vw - 40px));
   z-index: 20;
   right: 24px;
   bottom: 20px;
 }
+.editorial .companion[data-placed="true"] {
+  --pet-left: calc(12px + var(--pet-x) * (100vw - var(--pet-size) - 24px));
+  --pet-top: calc(72px + var(--pet-y) * (100vh - var(--pet-size) - 84px));
+  left: var(--pet-left);
+  top: var(--pet-top);
+  right: auto;
+  bottom: auto;
+}
+.editorial .companion[data-placed="true"] .pet-bubble {
+  position: fixed;
+  left: clamp(
+    12px,
+    calc(var(--pet-left) + var(--pet-size) - var(--bubble-width)),
+    calc(100vw - var(--bubble-width) - 12px)
+  );
+  right: auto;
+  bottom: calc(100vh - var(--pet-top) + 6px);
+  max-height: min(65vh, calc(var(--pet-top) - 72px));
+}
+.editorial .companion[data-bubble-below="true"] .pet-bubble {
+  top: calc(var(--pet-top) + var(--pet-size) + 6px);
+  bottom: auto;
+  max-height: min(65vh, calc(100vh - var(--pet-top) - var(--pet-size) - 18px));
+}
 .editorial .pet-body {
-  width: 78px;
-  height: 78px;
+  width: var(--pet-size);
+  height: var(--pet-size);
   min-height: 0;
   padding: 0;
   border: 0;
   background: transparent;
   box-shadow: none;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
 }
 .editorial .pet-body:hover {
   background: transparent;
@@ -1104,15 +1178,18 @@
   object-fit: contain;
   display: block;
 }
+.editorial .companion[data-dragging="true"] .pet-body {
+  cursor: grabbing;
+  transform: none;
+}
 .editorial .pet-bubble {
   bottom: 82px;
-  width: min(288px, calc(100vw - 40px));
+  width: var(--bubble-width);
   max-height: 65vh;
   z-index: 50;
 }
-.editorial .companion-small .pet-body {
-  width: 56px;
-  height: 56px;
+.editorial .companion.companion-small {
+  --pet-size: 56px;
 }
 .editorial .companion-small .pet-bubble {
   bottom: 62px;
@@ -1128,6 +1205,23 @@
   width: 43px;
   height: 43px;
   object-fit: contain;
+}
+.pet-messages {
+  max-height: min(32vh, 280px);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.pet-turn + .pet-turn {
+  border-top: 1px solid var(--border);
+}
+.pet-turn p {
+  margin: 6px 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.editorial .pet-question {
+  color: var(--ink);
+  font-weight: 600;
 }
 .pet-preferences {
   margin-top: 6px;
@@ -1145,18 +1239,15 @@
   cursor: pointer;
 }
 @media (max-width: 1439px) {
-  .editorial .pet-bubble {
-    width: min(264px, calc(100vw - 40px));
+  .editorial .companion {
+    --bubble-width: min(264px, calc(100vw - 40px));
   }
 }
 @media (max-width: 1000px) {
   .editorial .companion {
+    --pet-size: 64px;
     right: 16px;
     bottom: 14px;
-  }
-  .editorial .pet-body {
-    width: 64px;
-    height: 64px;
   }
   .editorial .pet-bubble {
     bottom: 70px;

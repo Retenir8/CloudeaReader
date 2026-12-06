@@ -17,6 +17,14 @@ export type Sentence = {
   explanation: string;
   components: { text: string; role: string; explanation: string }[];
 };
+export type Turn = {
+  id: string;
+  question: string;
+  answer: string;
+  citations: Citation[];
+  missing: boolean;
+  analysis: Sentence | null;
+};
 
 export type AiEvent =
   | { type: "started" }
@@ -24,10 +32,8 @@ export type AiEvent =
   | { type: "usage"; inputTokens: number; outputTokens: number }
   | {
       type: "completed";
-      answer: string;
-      citations: Citation[];
-      missing: boolean;
-      analysis: Sentence | null;
+      turn: Turn;
+      saved: boolean;
     }
   | { type: "cancelled" }
   | { type: "error"; error: { message: string } };

@@ -1,5 +1,6 @@
 import { useState, type PointerEvent } from "react";
 import { intersectPage, type Capture } from "../reading-tools/anchors";
+import type { Rect } from "../reading-tools/anchors";
 
 type Point = { x: number; y: number };
 
@@ -59,13 +60,17 @@ function extract(page: HTMLElement, frame: DOMRect): Capture | null {
   };
 }
 
-export function FrameSelection({
-  complete,
-  cancel,
-}: {
-  complete: (selection: Capture | null) => void;
-  cancel: () => void;
-}) {
+export function FrameSelection(
+  props: (
+    | { kind?: "text"; complete: (selection: Capture | null) => void }
+    | {
+        kind: "image";
+        complete: (crop: FrameCrop | null) => void;
+        browse: (x: number, y: number, mode: number) => void;
+      }
+  ) & { cancel: () => void },
+) {
+  const { cancel } = props;
   const [stroke, setStroke] = useState<{
     start: Point;
     end: Point;
@@ -87,7 +92,7 @@ export function FrameSelection({
     <div
       className="frame-overlay"
       role="group"
-      aria-label="框选 PDF 文字"
+      aria-label={props.kind === "image" ? "框选 PDF 图像" : "框选 PDF 文字"}
       onPointerDown={start}
       onPointerMove={(e) => {
         if (stroke && e.isPrimary)
@@ -95,18 +100,34 @@ export function FrameSelection({
       }}
       onPointerUp={(e) => {
         e.stopPropagation();
-        if (stroke && e.isPrimary)
-          complete(
-            extract(
-              stroke.page,
-              frameBetween(stroke.start, { x: e.clientX, y: e.clientY }),
-            ),
+        if (!stroke || !e.isPrimary) return;
+        const box = frameBetween(stroke.start, { x: e.clientX, y: e.clientY });
+        if (props.kind === "image") {
+          const rect = intersectPage(box, stroke.page.getBoundingClientRect());
+          props.complete(
+            rect && box.width >= 8 && box.height >= 8
+              ? {
+                  pageIndex: Number(stroke.page.dataset.pageNumber) - 1,
+                  rect,
+                  box,
+                }
+              : null,
           );
+        } else {
+          props.complete(extract(stroke.page, box));
+        }
       }}
       onPointerCancel={cancel}
+      onWheel={(event) => {
+        if (props.kind === "image" && !stroke && !event.ctrlKey) {
+          props.browse(event.deltaX, event.deltaY, event.deltaMode);
+        }
+      }}
     >
       <div className="frame-instruction actions">
-        拖动框选页面文字
+        {props.kind === "image"
+          ? "拖动框选图像，可滚动翻页"
+          : "拖动框选页面文字"}
         <button onPointerDown={(e) => e.stopPropagation()} onClick={cancel}>
           取消框选
         </button>
@@ -125,3 +146,5 @@ export function FrameSelection({
     </div>
   );
 }
+
+export type FrameCrop = { pageIndex: number; rect: Rect; box: DOMRect };

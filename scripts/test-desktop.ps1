@@ -1,7 +1,7 @@
 param(
     [int]$Port = 19752,
     [string]$Executable = '.\src-tauri\target\debug\cloudea-reader.exe',
-    [ValidateSet('full', 'seed', 'upgrade')][string]$Mode = 'full',
+    [ValidateSet('full', 'seed', 'upgrade', 'refinements')][string]$Mode = 'full',
     [string]$DataDirectory
 )
 $ErrorActionPreference = 'Stop'
