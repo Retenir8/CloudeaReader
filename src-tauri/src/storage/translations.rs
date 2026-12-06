@@ -76,7 +76,7 @@ impl Store {
         }
         let db = &self.repository.0;
         let mut stmt = db.prepare("SELECT id,page_index,json_extract(payload,'$.kind'),json_extract(payload,'$.confidence')
-            FROM document_blocks WHERE document_id=?1 ORDER BY ordinal")?;
+            FROM document_blocks WHERE document_id=?1 ORDER BY page_index,ordinal")?;
         let entries = stmt
             .query_map([document], |r| {
                 Ok((

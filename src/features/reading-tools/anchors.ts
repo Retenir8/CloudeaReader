@@ -127,7 +127,9 @@ export function captureSelection(
       const element = root.querySelector<HTMLElement>(
         `.pdf-host .page[data-page-number="${page}"]`,
       );
-      const layer = element?.querySelector<HTMLElement>(".textLayer");
+      const layer =
+        element?.querySelector<HTMLElement>(".ocr-text-layer") ??
+        element?.querySelector<HTMLElement>(".textLayer");
       const viewport = viewports(page - 1);
       if (!element || !layer || !viewport || !range.intersectsNode(layer))
         continue;

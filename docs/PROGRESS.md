@@ -167,3 +167,13 @@ Windows 专项经真实保存窗口导出跨页高光与中文内容，验证了
 Windows 专项通过原生选择器导入两份 PDF，核对第 64 页和第 1 页分别滚动、Ctrl+滚轮仅改变目标侧比例、两侧不同查找词、800 像素宽上下排列、退出对照后恢复两侧位置、关闭标签与返回书架后恢复重排。单篇显示的 Canvas 保持少于 20 个。用真实阅读统计表核对非焦点文献计时保持稳定，通过本机测试传输端点检查前一文献迟到的 SSE 不出现在当前会话。实际编辑未保存的批注后切换标签，验证操作受到保护，取消放弃后可继续操作。桌面测试脚本为 `scripts/research-tabs.mjs`。
 
 Windows 完整桌面及阅读专项回归、Tauri 调试构建、Clippy、前端 lint、前端 5 项和 Rust 38 项通过，2 项联网测试默认忽略。另核对近白界面下分屏截图的焦点线、栏间边界和金毛浮层。超大图版 PDF 的峰值内存留待 R9 集成测量。
+
+## Research Extension · R6 本地扫描识别（DONE）
+
+使用本机 Tesseract 5。Windows 应用可读取应用资源目录中的 `resources/ocr`，或系统安装目录 `Program Files/Tesseract-OCR`。引擎和语言包缺少时，提示安装后重开面板。识别过程不访问网络。英文使用 `eng`，中英混合使用 `chi_sim+eng`，安装 `osd` 资源后自动校正可信的旋转方向。每批最多 32 页，PDFium 辅助进程通过管道输出灰度图像。每页渲染上限为 240 DPI、600 万像素和单边 4096 像素。引擎限制为单线程，子进程每 25 ms 检查取消、30 秒时限及 320 MiB 工作集阈值。明文图像和结果通过内存管道传递。
+
+现有 PDFium 低覆盖及图像主导检测参与扫描页判断，可信原生文字页跳过。迁移 014 在 SQLCipher 内保存来源、方向、置信度、语言、引擎版本、文字和词框。OCR 原版叠加可选透明文字，重排复用现有 IR，检索与按页撤销使用同一事务。撤销后保留已有标记的同源坐标。识别器不推断扫描图中的公式或表格结构。
+
+采用经 WinGet 清单 SHA-256 核对的 Tesseract Windows x64 `5.5.0.20241111` 和固定版本 `tessdata_fast 4.1.0`。57 个测试运行时文件约 68.5 MiB，语言与方向模型合计约 16.4 MiB。两个 1920 × 1480 的已知转录栅格样本先通过本地引擎验证，门槛为英文 CER ≤ 5%、中英混排 CER ≤ 10%、首行坐标 IoU ≥ 0.85、每页 < 5 秒、峰值工作集 < 160 MiB。实测 CER 分别为 0% 和 0%，首行 IoU 为 0.994 和 0.9488，用时 0.602 秒和 0.986 秒，峰值 44.5 MiB 和 94.1 MiB。该样本使用印刷体，尚未测量手写和严重污损扫描件。[Tesseract 发布](https://github.com/tesseract-ocr/tesseract/releases/tag/5.5.0) [固定语言包](https://github.com/tesseract-ocr/tessdata_fast/tree/4.1.0) [Windows 安装包校验](https://raw.githubusercontent.com/microsoft/winget-pkgs/master/manifests/t/tesseract-ocr/tesseract/5.5.0.20241111/tesseract-ocr.tesseract.installer.yaml)
+
+在 Windows WebView2 应用离线模式实际识别混合 PDF，验证原生文字页跳过、旋转中英页、倾斜英文页、原版文字框对齐、原版和重排高光、全库及文内查找、移除后索引消失并保留锚点、取消任务和读取加密原件后 SHA-256 一致。重启隔离桌面实例后确认保留项可读、数据库无可读 OCR 文本。缺引擎实测有提示，原版仍可阅读。OCR 命令行测量在网络受限的本地环境完成。另执行 Windows 完整及阅读专项回归、Tauri 调试构建、前端 lint 和 5 项测试、Rust 40 项与 Clippy。2 项联网测试默认忽略。识别引擎和语言模型可独立安装，随候选安装器的交付方式留待 R9。

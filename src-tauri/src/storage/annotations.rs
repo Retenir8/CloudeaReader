@@ -23,6 +23,8 @@ pub struct ExportMark {
     pub page: u32,
     pub color: [u32; 3],
     pub rects: Vec<Rect>,
+    #[serde(default)]
+    pub ocr_rects: Vec<Rect>,
     pub glyphs: Vec<u32>,
     pub note: String,
     pub highlight: bool,
@@ -209,7 +211,17 @@ impl Store {
             let mut pages = BTreeMap::new();
             for span in item.spans {
                 let a = span.anchor;
-                let glyphs = if span.pdf_regions.is_empty() && !a.block_id.is_empty() {
+                let ocr_rects = if span.pdf_regions.is_empty() && a.revision == super::ocr::REVISION
+                {
+                    a.regions
+                } else {
+                    Vec::new()
+                };
+                let glyphs = if span.pdf_regions.is_empty()
+                    && ocr_rects.is_empty()
+                    && !a.block_id.is_empty()
+                    && a.revision != super::ocr::REVISION
+                {
                     self.block(document, &a.block_id)
                         .ok()
                         .filter(|b| b.page_index == a.page_index && b.confidence >= 0.55)
@@ -222,7 +234,7 @@ impl Store {
                 } else {
                     Vec::new()
                 };
-                if span.pdf_regions.is_empty() && glyphs.is_empty() {
+                if span.pdf_regions.is_empty() && glyphs.is_empty() && ocr_rects.is_empty() {
                     skipped.push(ExportSkipped {
                         id: item.id.clone(),
                         page_index: a.page_index,
@@ -235,12 +247,14 @@ impl Store {
                     page: a.page_index,
                     color: item.color.rgb(),
                     rects: Vec::new(),
+                    ocr_rects: Vec::new(),
                     glyphs: Vec::new(),
                     note: String::new(),
                     highlight: options.highlights,
                     group: item.id.clone(),
                 });
                 mark.rects.extend(span.pdf_regions);
+                mark.ocr_rects.extend(ocr_rects);
                 mark.glyphs.extend(glyphs);
             }
             if options.notes {

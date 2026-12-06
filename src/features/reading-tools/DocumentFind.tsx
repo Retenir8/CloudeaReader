@@ -34,6 +34,7 @@ export function DocumentFind({
   id,
   input,
   reflow,
+  indexedPdf = false,
   bus,
   ready,
   close,
@@ -47,6 +48,7 @@ export function DocumentFind({
   id: string;
   input: RefObject<HTMLInputElement | null>;
   reflow: boolean;
+  indexedPdf?: boolean;
   bus: EventBus | null;
   ready: boolean;
   close: () => void;
@@ -71,6 +73,7 @@ export function DocumentFind({
   const [waiting, setWaiting] = useState(false);
   const [paused, setPaused] = useState(!!draft?.open && !!draft.query);
   const term = query.trim();
+  const useIndex = reflow || indexedPdf;
   const showResults = useEffectEvent((values: SearchHit[]) => {
     showHits(values);
     if (active && values[0]) visit(values[0]);
@@ -92,7 +95,7 @@ export function DocumentFind({
   }, [input]);
 
   useEffect(() => {
-    if (!bus || reflow) return;
+    if (!bus || useIndex) return;
     const update = (event: FindUpdate) => {
       if (event.rawQuery !== undefined && event.rawQuery !== term) return;
       setCounts(event.matchesCount);
@@ -105,15 +108,15 @@ export function DocumentFind({
       bus.off("updatefindmatchescount", update);
       bus.off("updatefindcontrolstate", update);
     };
-  }, [bus, reflow, term]);
+  }, [bus, useIndex, term]);
 
   useEffect(() => {
-    if (!bus || reflow) return;
+    if (!bus || useIndex) return;
     return () => {
       dispatchPdfFind(bus, "", { caseSensitive: false, entireWord: false });
       bus.dispatch("findbarclose", { source: bus });
     };
-  }, [bus, reflow]);
+  }, [bus, useIndex]);
 
   useEffect(() => {
     if (paused || !canSearch()) return;
@@ -122,8 +125,8 @@ export function DocumentFind({
     setHits([]);
     showResults([]);
     setSelected(0);
-    setWaiting(!!term && (!reflow || ready));
-    if (!reflow) {
+    setWaiting(!!term && (!useIndex || ready));
+    if (!useIndex) {
       if (bus) {
         if (term) beforeFirstResult(term);
         dispatchPdfFind(bus, term, options);
@@ -167,21 +170,21 @@ export function DocumentFind({
       clearTimeout(timer);
       cancel?.();
     };
-  }, [bus, id, options, paused, ready, reflow, term]);
+  }, [bus, id, options, paused, ready, term, useIndex]);
 
-  const total = reflow ? hits.length : counts.total;
-  const current = reflow ? hits.length && selected + 1 : counts.current;
+  const total = useIndex ? hits.length : counts.total;
+  const current = useIndex ? hits.length && selected + 1 : counts.current;
   function move(previous: boolean) {
     if (!active || !term) return;
     if (paused) {
       setPaused(false);
       return;
     }
-    if (reflow && hits.length) {
+    if (useIndex && hits.length) {
       const next = (selected + (previous ? -1 : 1) + hits.length) % hits.length;
       setSelected(next);
       visit(hits[next]);
-    } else if (!reflow && bus) {
+    } else if (!useIndex && bus) {
       beforePdfVisit(term);
       dispatchPdfFind(bus, term, options, previous ? "previous" : "next");
     }
@@ -269,7 +272,7 @@ export function DocumentFind({
           区分大小写
         </label>
       </div>
-      {(notice || (term && reflow && !ready)) && (
+      {(notice || (term && useIndex && !ready)) && (
         <p role="status">{notice || "正在建立全文索引，可切到原版查找。"}</p>
       )}
     </section>

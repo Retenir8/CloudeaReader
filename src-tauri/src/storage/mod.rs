@@ -6,6 +6,7 @@ mod database;
 pub mod ir;
 mod keys;
 pub mod library;
+pub mod ocr;
 pub mod reading;
 pub mod references;
 pub mod search;

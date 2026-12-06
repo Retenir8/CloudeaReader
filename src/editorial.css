@@ -931,6 +931,52 @@
 .editorial .pdfViewer .page {
   background: var(--paper);
 }
+.editorial .ocr-text-layer {
+  z-index: 4;
+  overflow: hidden;
+  pointer-events: none;
+}
+.editorial .ocr-text-layer span {
+  font-family: Arial, sans-serif;
+  line-height: 1;
+  transform-origin: 0 0;
+  pointer-events: auto;
+}
+.editorial .ocr-panel {
+  z-index: 19;
+  top: 74px;
+  right: max(12px, calc((100% - 980px) / 2));
+  width: min(380px, calc(100% - 24px));
+  max-height: calc(100% - 100px);
+  padding: 14px;
+  overflow: auto;
+}
+.ocr-panel header,
+.ocr-panel-fields {
+  justify-content: space-between;
+}
+.ocr-panel-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.ocr-panel-fields :is(input, select) {
+  width: 100%;
+}
+.ocr-remove {
+  margin-top: 8px;
+  padding-top: 4px;
+  border-top: 1px solid var(--border);
+}
+.editorial .ocr-entry {
+  position: absolute;
+  z-index: 6;
+  bottom: 52px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--surface);
+  border-color: var(--border);
+}
 .editorial.theme-green .pdfViewer canvas {
   filter: sepia(0.24);
 }

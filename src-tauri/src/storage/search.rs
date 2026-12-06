@@ -571,7 +571,8 @@ impl Store {
         let coverage = self.search_coverage("all", &[], Some(id))?;
         let db = &self.repository.0;
         let mut stmt=db.prepare(&format!("SELECT r.item FROM search_records r JOIN search_state ss ON ss.document_id=r.document_id
-            {candidate} AND r.document_id=:id AND r.section='body' AND ss.revision=:revision AND ss.index_version=:version ORDER BY r.ordinal"))?;
+            JOIN document_blocks b ON b.document_id=r.document_id AND b.id=r.item
+            {candidate} AND r.document_id=:id AND r.section='body' AND ss.revision=:revision AND ss.index_version=:version ORDER BY b.page_index,r.ordinal"))?;
         let mut rows = stmt.query(
             named_params! {":id":id, ":term":bound, ":revision":REVISION, ":version":VERSION},
         )?;

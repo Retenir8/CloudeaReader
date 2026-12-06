@@ -58,6 +58,8 @@ import {
   useReferencePreview,
 } from "../../features/reading-tools/references";
 import { useDocumentIndex } from "../../features/reading-tools/useDocumentIndex";
+import { OcrLayer, useOcrPages } from "../../features/reading-tools/OcrLayer";
+import { OcrPanel } from "../../features/reading-tools/OcrPanel";
 import { Pet, type Feed } from "../../features/companion/Pet";
 import {
   FrameSelection,
@@ -113,6 +115,7 @@ export function Preview({
   const [reflow, setReflow] = useState(!!entry.current?.flow);
   const [flowFont, setFlowFont] = useState(entry.current?.flowFont ?? 19);
   const [exporting, setExporting] = useState(false);
+  const [ocrOpen, setOcrOpen] = useState(false);
   const [translationSource, setTranslationSource] =
     useState<TranslationSource>();
   const [bilingual, setBilingual] = useState(false);
@@ -471,6 +474,10 @@ export function Preview({
     const anchor = hit.anchor;
     if (!anchor) return;
     setCurrentFind(hit);
+    if (!reflow && (hit.confidence ?? 0) >= 0.55) {
+      jumpToAnchor(anchor, `查找 · ${anchor.quote}`);
+      return;
+    }
     if ((hit.confidence ?? 0) < 0.55) {
       setToolError("该命中所在位置只能在原版核对");
       goTo(
@@ -641,6 +648,26 @@ export function Preview({
     return () => document.removeEventListener("keydown", dismiss, true);
   }, [reference.shown]);
   const index = useDocumentIndex(paper.id, indexRequested || reflow);
+  const ocr = useOcrPages(paper.id, index.ready);
+  const ocrPage = ocr.pages[page - 1];
+  const indexedPdf = ocr.pages.some((status) => status.state === "recognized");
+  function openOcr() {
+    if (!active) return;
+    if (find) closeFind();
+    if (navTab) closeNavigation();
+    setMenu(false);
+    reference.close();
+    closeChat.current?.();
+    setIndexRequested(true);
+    setOcrOpen(true);
+  }
+  function refreshOcr() {
+    ocr.refresh();
+    if (reflow) {
+      setResumeFlow(snapshot()?.flow);
+      setFlowEntry((value) => value + 1);
+    }
+  }
   const marks = useAnnotations(paper.id, index.ready);
   function clearSelection() {
     window.getSelection()?.removeAllRanges();
@@ -691,6 +718,7 @@ export function Preview({
     setFraming(false);
     setTranslationSource(undefined);
     setExporting(false);
+    setOcrOpen(false);
     reference.close();
     // Only dismiss transient panels when focus leaves this document.
   }, [active]);
@@ -961,6 +989,10 @@ export function Preview({
       e.preventDefault();
       if (!e.repeat) void full();
     } else if (e.key === "Escape") {
+      if (ocrOpen) {
+        setOcrOpen(false);
+        return;
+      }
       if (navTab) {
         closeNavigation();
         return;
@@ -1079,6 +1111,23 @@ export function Preview({
       >
         <div className="pdfViewer" />
       </div>
+      {!reflow &&
+        ocr.pages
+          .filter(
+            (status) =>
+              status.state === "recognized" &&
+              Math.abs(status.pageIndex - page + 1) <= 2,
+          )
+          .map((status) => (
+            <OcrLayer
+              key={status.pageIndex}
+              id={paper.id}
+              status={status}
+              host={host}
+              viewports={viewports}
+              revision={ocr.version}
+            />
+          ))}
       {reflow && (
         <Reflow
           key={flowEntry}
@@ -1217,6 +1266,7 @@ export function Preview({
           input={findInput}
           bus={findBus}
           reflow={reflow}
+          indexedPdf={indexedPdf}
           ready={index.ready}
           active={active}
           draft={view?.search}
@@ -1274,12 +1324,42 @@ export function Preview({
           close={() => setExporting(false)}
         />
       )}
+      {active && ocrOpen && pet.session && (
+        <OcrPanel
+          session={pet.session}
+          page={page}
+          total={pages}
+          pages={ocr.pages}
+          ready={index.ready}
+          refresh={refreshOcr}
+          close={() => setOcrOpen(false)}
+        />
+      )}
       <output
         className="reader-position"
         aria-label={reflow ? "重排页码" : "原版页码"}
       >
         {pages ? page + " / " + pages : "正在打开…"}
       </output>
+      {active &&
+        !ocrOpen &&
+        !menu &&
+        !editor &&
+        !framing &&
+        ocrPage &&
+        ocrPage.state !== "native" &&
+        (ocrPage.state !== "recognized" ||
+          (ocrPage.confidence ?? 0) < 0.55) && (
+          <button
+            className="ocr-entry quiet"
+            disabled={!pet.session}
+            onClick={openOcr}
+          >
+            {ocrPage.state === "recognized"
+              ? "OCR 置信度低 · 核对原图"
+              : "扫描页 · 本地 OCR"}
+          </button>
+        )}
       {returnPosition && (
         <button className="reference-return" onClick={returnToReading}>
           返回阅读位置
@@ -1307,6 +1387,9 @@ export function Preview({
               </button>
             )}
             <button onClick={() => zoom(0.8)}>缩小</button>
+            <button disabled={!pet.session} onClick={openOcr}>
+              识别扫描页
+            </button>
             <button onClick={() => zoom(1.25)}>放大</button>
             <button onClick={fit}>
               {reflow ? "恢复默认字号" : "适应宽度"}
@@ -1575,7 +1658,10 @@ export function Preview({
           context={pet.context}
           onExpanded={setChatOpen}
           suspended={
-            !!editor || !!framing || (split && (!!navTab || !!reference.shown))
+            !!editor ||
+            !!framing ||
+            ocrOpen ||
+            (split && (!!navTab || !!reference.shown))
           }
           closeRef={closeChat}
           jump={(anchor) => {

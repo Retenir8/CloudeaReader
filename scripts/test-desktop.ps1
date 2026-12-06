@@ -1,7 +1,7 @@
 param(
     [int]$Port = 19752,
     [string]$Executable = '.\src-tauri\target\debug\cloudea-reader.exe',
-    [ValidateSet('full', 'seed', 'upgrade', 'refinements')][string]$Mode = 'full',
+    [ValidateSet('full', 'seed', 'upgrade', 'refinements', 'ocr-reopen')][string]$Mode = 'full',
     [string]$DataDirectory
 )
 $ErrorActionPreference = 'Stop'
@@ -24,7 +24,11 @@ try {
     $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--remote-debugging-port=$Port --remote-debugging-address=127.0.0.1"
     $env:CLOUDEA_SMOKE_STORAGE = $testStore
     $app = Start-Process -PassThru -WindowStyle Hidden -FilePath $Executable
-    node scripts/smoke.mjs "http://127.0.0.1:$Port" $app.Id $Mode
+    if ($Mode -eq 'ocr-reopen') {
+        node scripts/research-ocr-reopen.mjs "http://127.0.0.1:$Port" $testStore
+    } else {
+        node scripts/smoke.mjs "http://127.0.0.1:$Port" $app.Id $Mode
+    }
     if ($LASTEXITCODE -ne 0) { throw 'Desktop smoke test failed' }
 } finally {
     $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = $previousArgs

@@ -12,16 +12,21 @@ use bookmark_commands::*;
 mod extract;
 #[path = "commands/index.rs"]
 mod index_commands;
+#[path = "commands/ocr.rs"]
+mod ocr_commands;
+use ocr_commands::*;
 #[path = "commands/library.rs"]
 mod library_commands;
+#[path = "library/ocr.rs"]
+mod ocr;
 #[path = "library/pdf.rs"]
 mod pdf;
 #[path = "library/pdf_export.rs"]
 mod pdf_export;
 #[path = "commands/pdf_export.rs"]
 mod pdf_export_commands;
-use pdf_export_commands::*;
 use index_commands::*;
+use pdf_export_commands::*;
 #[path = "commands/search.rs"]
 mod search_commands;
 use search_commands::*;
@@ -52,10 +57,10 @@ use serde::Serialize;
 use store_commands::*;
 #[path = "commands/translation.rs"]
 mod translation_commands;
-use translation_commands::*;
 #[cfg(debug_assertions)]
 use tauri::ipc::Channel;
 use tauri::Manager;
+use translation_commands::*;
 
 #[cfg(debug_assertions)]
 #[derive(Debug, Serialize)]
@@ -106,6 +111,9 @@ async fn run_probe(
 }
 
 fn main() {
+    if std::env::args().nth(1).as_deref() == Some("--ocr-raster") {
+        std::process::exit(if ocr::raster_helper() { 0 } else { 1 });
+    }
     if std::env::args().nth(1).as_deref() == Some("--parse-pdf") {
         std::process::exit(if extract::helper() { 0 } else { 1 })
     }
@@ -216,7 +224,12 @@ fn main() {
             import_backup,
             get_reading_progress,
             save_reading_progress,
-            cancel_storage_check
+            cancel_storage_check,
+            detect_ocr_pages,
+            get_ocr_resources,
+            get_ocr_layer,
+            start_ocr,
+            remove_ocr_layer
         ])
         .run(tauri::generate_context!())
         .expect("CloudeaReader startup failed");

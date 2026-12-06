@@ -153,6 +153,7 @@ bindings! {
     page="FPDF_LoadPage":unsafe extern "system" fn(Handle,i32)->Handle,
     close_page="FPDF_ClosePage":unsafe extern "system" fn(Handle),
     crop="FPDF_GetPageBoundingBox":unsafe extern "system" fn(Handle,*mut BoxPdf)->i32,
+    rotation="FPDFPage_GetRotation":unsafe extern "system" fn(Handle)->i32,
     count_annotations="FPDFPage_GetAnnotCount":unsafe extern "system" fn(Handle)->i32,
     create="FPDFPage_CreateAnnot":unsafe extern "system" fn(Handle,i32)->Handle,
     close_annotation="FPDFPage_CloseAnnot":unsafe extern "system" fn(Handle),
@@ -176,6 +177,18 @@ impl Api {
         mark: &ExportMark,
     ) -> Option<Vec<BoxPdf>> {
         let mut rects: Vec<_> = mark.rects.iter().copied().map(|r| crop.map(r)).collect();
+        if !mark.ocr_rects.is_empty() {
+            let rotation = unsafe { (self.rotation)(page) };
+            if !(0..=3).contains(&rotation) {
+                return None;
+            }
+            rects.extend(
+                mark.ocr_rects
+                    .iter()
+                    .copied()
+                    .map(|rect| crop.map(crate::ocr::original_rect(rect, rotation as u16 * 90))),
+            );
+        }
         if mark.glyphs.is_empty() {
             return Some(rects);
         }
@@ -286,12 +299,12 @@ impl Api {
         let mut grouped = BTreeMap::<u32, Vec<&ExportMark>>::new();
         for mark in marks {
             if mark.page >= pages
-                || mark.rects.len() > 512
+                || mark.rects.len() + mark.ocr_rects.len() > 512
                 || mark.glyphs.len() > 4000
                 || mark.note.chars().count() > 6000
                 || mark.note.contains('\0')
                 || mark.color.iter().any(|c| *c > 255)
-                || !mark.rects.iter().all(|r| r.valid())
+                || !mark.rects.iter().chain(&mark.ocr_rects).all(|r| r.valid())
             {
                 return None;
             }

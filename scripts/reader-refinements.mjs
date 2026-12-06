@@ -6,6 +6,7 @@ import { checkReaderNavigation } from "./research-navigation.mjs";
 import { checkRealTranslation } from "./research-translation.mjs";
 import { checkAnnotatedExport } from "./research-export.mjs";
 import { checkResearchTabs } from "./research-tabs.mjs";
+import { checkResearchOcr } from "./research-ocr.mjs";
 
 export async function checkReaderRefinements({
   read,
@@ -15,6 +16,10 @@ export async function checkReaderRefinements({
   ipc,
   card,
 }) {
+  if (process.env.CLOUDEA_SMOKE_OCR_ONLY === "1") {
+    await checkResearchOcr({ read, send, waitFor, click, ipc });
+    return;
+  }
   await checkResearchSearch({ read, send, waitFor, click, ipc, card });
   await checkReaderNavigation({ read, send, waitFor, click, ipc, card });
   if (process.env.CLOUDEA_TRANSLATION_QA_URL)
@@ -339,4 +344,5 @@ export async function checkReaderRefinements({
     server.closeAllConnections();
     server.close();
   }
+  await checkResearchOcr({ read, send, waitFor, click, ipc });
 }

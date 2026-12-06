@@ -62,6 +62,7 @@ impl Store {
             [id],
             |r| r.get(0),
         )?;
+        super::ocr::reuse_layers(&tx, id, &source, &mut parsed.blocks)?;
         tx.execute("DELETE FROM parsed_documents WHERE document_id=?1", [id])?;
         tx.execute(
             "INSERT INTO parsed_documents VALUES(?1,?2,?3,?4)",
@@ -195,11 +196,14 @@ impl Store {
         if start >= end || end as usize > b.offsets.len() || end - start > 4000 {
             return Err(INVALID);
         }
-        let (source_id, revision) = self.repository.0.query_row(
+        let (source_id, mut revision) = self.repository.0.query_row(
             "SELECT source_id,revision FROM parsed_documents WHERE document_id=?1",
             [id],
-            |r| Ok((r.get(0)?, r.get(1)?)),
+            |r| Ok((r.get(0)?, r.get::<_, String>(1)?)),
         )?;
+        if b.id.starts_with("ocr-") {
+            revision = super::ocr::REVISION.into();
+        }
         let regions = b
             .lines
             .iter()
@@ -275,6 +279,21 @@ impl Store {
                     start + old.quote.chars().count() as u32,
                 )?)
             }
+        }
+        if found.is_none()
+            && old.revision == super::ocr::REVISION
+            && self.pdf_source(&old.document_id, old.page_index)? == old.source_id
+            && !old.regions.is_empty()
+            && old.regions.len() <= 128
+            && old.regions.iter().all(|r| r.valid())
+        {
+            return Ok(Anchor {
+                revision: "pdf-region-1".into(),
+                block_id: String::new(),
+                start_offset: 0,
+                end_offset: old.quote.chars().count() as u32,
+                ..old.clone()
+            });
         }
         found.ok_or(INVALID)
     }
