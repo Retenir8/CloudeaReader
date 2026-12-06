@@ -15,6 +15,7 @@ import type {
   PDFViewer,
 } from "pdfjs-dist/web/pdf_viewer.mjs";
 import { DocumentFind } from "../../features/reading-tools/DocumentFind";
+import { AnnotatedExport } from "../../features/reading-tools/AnnotatedExport";
 import {
   TranslationDialog,
   type Translation,
@@ -101,6 +102,7 @@ export function Preview({
 }) {
   const [reflow, setReflow] = useState(false);
   const [flowFont, setFlowFont] = useState(19);
+  const [exporting, setExporting] = useState(false);
   const [translationSource, setTranslationSource] =
     useState<TranslationSource>();
   const [bilingual, setBilingual] = useState(false);
@@ -1209,6 +1211,12 @@ export function Preview({
           }}
         />
       )}
+      {exporting && (
+        <AnnotatedExport
+          document={paper.id}
+          close={() => setExporting(false)}
+        />
+      )}
       <output
         className="reader-position"
         aria-label={reflow ? "重排页码" : "原版页码"}
@@ -1252,6 +1260,14 @@ export function Preview({
               隐藏页边批注
             </button>
             <button onClick={full}>全屏</button>
+            <button
+              onClick={() => {
+                setMenu(false);
+                setExporting(true);
+              }}
+            >
+              导出带标注 PDF
+            </button>
             {!reflow && mentions.length > 0 && (
               <button
                 onClick={() => setShowReferences(!showReferences)}

@@ -900,7 +900,7 @@
   font-size: 12px;
   color: var(--muted);
 }
-.editorial .translation-dialog {
+.editorial :is(.translation-dialog, .annotated-export) {
   width: min(580px, calc(100vw - 32px));
   max-height: min(86vh, 860px);
   padding: 16px 20px 20px;
@@ -910,17 +910,17 @@
   color: var(--ink);
   overflow: auto;
 }
-.translation-dialog::backdrop {
+:is(.translation-dialog, .annotated-export)::backdrop {
   background: #17171755;
 }
-.translation-dialog header {
+:is(.translation-dialog, .annotated-export) header {
   display: flex;
   align-items: center;
   justify-content: space-between;
   padding: 0;
   border: 0;
 }
-.translation-dialog h2 {
+:is(.translation-dialog, .annotated-export) h2 {
   margin: 0;
   font: 650 18px/1.4 var(--ui);
 }
@@ -955,9 +955,31 @@
   padding-block: 6px;
   border-top: 1px solid var(--border);
 }
-.translation-dialog .actions {
+:is(.translation-dialog, .annotated-export) .actions {
   justify-content: flex-end;
   padding-block: 8px;
+}
+.export-summary,
+.export-options,
+.export-confirmation {
+  display: grid;
+  gap: 6px;
+}
+.export-options {
+  border: 0;
+  border-block: 1px solid var(--border);
+  padding: 10px 0;
+}
+.export-options label,
+.export-confirmation {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+}
+.annotated-export q,
+.export-output {
+  display: block;
+  overflow-wrap: anywhere;
 }
 .translation-result {
   padding-block: 8px;

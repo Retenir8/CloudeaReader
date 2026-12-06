@@ -153,3 +153,9 @@ Windows 完整桌面回归、Tauri 调试构建、前端 lint 和 Clippy 通过�
 在 Windows WebView2 使用回环 llama.cpp `b13024` 与官方 Qwen2.5-1.5B-Instruct Q4_K_M，真实执行英译中和中译英。测试中文 PDF 的 95% 保持原样，检查分批确认、停止、缓存重开、用户修订、切换模型配置缓存隔离、纯离线缓存读取和重排双语截图。实际商业模型尚未验收。Rust 37 项和前端 5 项通过，2 项联网测试默认忽略。[本地测试运行时](https://github.com/ggml-org/llama.cpp/releases) [模型文件](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/blob/main/qwen2.5-1.5b-instruct-q4_k_m.gguf)
 
 Windows 完整桌面回归、Tauri 调试构建、Clippy 与前端 lint 通过。012 测试资料库升级至 013 后可打开原 PDF 并恢复第 64 页。
+
+## Research Extension · R4 PDF 副本导出（DONE）
+
+复用 PDFium，在隔离进程内生成标准高光及注释，并检查副本页数和已修改页的注释数量。原版标注使用未旋转的 CropBox 归一化坐标，重排标注按原文字符偏移重新查找原字符区域。跨页标注按页输出，中文备注写入第一条副本注释。保存经原生文件窗口和防覆盖写入。导出前后重新验证原件 SHA-256。本阶段无资料库迁移。
+
+Windows 专项经真实保存窗口导出跨页高光与中文内容，验证了预览跳过警告及取消保存。PDF 测试覆盖 90°、180°、270°、偏移 CropBox、UserUnit、原生注释保留和密码受限拒绝。用 Chrome、Edge 及 Poppler 打开和渲染实际副本，另通过 pypdf 核对标准注释、QuadPoints 及中文内容。Rust 测试验证原文件防覆盖和取消后的临时文件清理。Rust 38 项、前端 5 项、Clippy、前端 lint、Tauri 构建和完整 Windows 桌面回归通过，2 项联网测试默认忽略。扁平化仍不可用，未用有效数字签名样本进行实机复核。[PDFium 注释接口](https://pdfium.googlesource.com/pdfium/+/refs/heads/main/public/fpdf_annot.h) [PDFium 保存接口](https://pdfium.googlesource.com/pdfium/+/refs/heads/main/public/fpdf_save.h)

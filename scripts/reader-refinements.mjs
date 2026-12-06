@@ -4,6 +4,7 @@ import { createServer } from "node:http";
 import { checkResearchSearch } from "./research-search.mjs";
 import { checkReaderNavigation } from "./research-navigation.mjs";
 import { checkRealTranslation } from "./research-translation.mjs";
+import { checkAnnotatedExport } from "./research-export.mjs";
 
 export async function checkReaderRefinements({
   read,
@@ -17,6 +18,7 @@ export async function checkReaderRefinements({
   await checkReaderNavigation({ read, send, waitFor, click, ipc, card });
   if (process.env.CLOUDEA_TRANSLATION_QA_URL)
     await checkRealTranslation({ read, send, waitFor, click, ipc, card });
+  await checkAnnotatedExport({ read, send, waitFor, click, ipc, card });
   const original = await ipc("get_shortcuts", {});
   const model = "refinement-test";
   const requests = [];

@@ -6,9 +6,54 @@ use super::{
 use crate::parser::Rect;
 use rusqlite::{params, OptionalExtension};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use uuid::Uuid;
 
 const INVALID: super::Fault = fault("INVALID_ANNOTATION", "批注内容或原文坐标无效");
+
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExportOptions {
+    pub highlights: bool,
+    pub notes: bool,
+}
+
+#[derive(Serialize, Deserialize)]
+pub struct ExportMark {
+    pub page: u32,
+    pub color: [u32; 3],
+    pub rects: Vec<Rect>,
+    pub glyphs: Vec<u32>,
+    pub note: String,
+    pub highlight: bool,
+    pub group: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExportSkipped {
+    pub id: String,
+    pub page_index: u32,
+    pub quote: String,
+    pub reason: &'static str,
+}
+
+pub struct ExportSelection {
+    pub sha256: String,
+    pub marks: Vec<ExportMark>,
+    pub skipped: Vec<ExportSkipped>,
+}
+
+impl Color {
+    fn rgb(self) -> [u32; 3] {
+        match self {
+            Self::Amber => [235, 203, 116],
+            Self::Sage => [168, 201, 160],
+            Self::MistBlue => [168, 198, 221],
+            Self::Rose => [221, 176, 181],
+        }
+    }
+}
 
 #[derive(Clone, Copy, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -134,6 +179,91 @@ fn same_span(a: &Span, b: &Span) -> bool {
 }
 
 impl Store {
+    pub fn export_source_hash(&self, document: &str) -> Result<String> {
+        self.repository
+            .0
+            .query_row(
+                "SELECT sha256 FROM document_sources WHERE document_id=?1",
+                [document],
+                |r| r.get(0),
+            )
+            .optional()?
+            .ok_or(INVALID)
+    }
+
+    pub fn selected_export_marks(
+        &self,
+        document: &str,
+        options: ExportOptions,
+    ) -> Result<ExportSelection> {
+        if !options.highlights && !options.notes {
+            return Err(INVALID);
+        }
+        let sha256 = self.export_source_hash(document)?;
+        let mut marks = Vec::new();
+        let mut skipped = Vec::new();
+        for item in self.list_annotations(document)? {
+            if !options.highlights && item.note.trim().is_empty() {
+                continue;
+            }
+            let mut pages = BTreeMap::new();
+            for span in item.spans {
+                let a = span.anchor;
+                let glyphs = if span.pdf_regions.is_empty() && !a.block_id.is_empty() {
+                    self.block(document, &a.block_id)
+                        .ok()
+                        .filter(|b| b.page_index == a.page_index && b.confidence >= 0.55)
+                        .and_then(|b| {
+                            b.offsets
+                                .get(a.start_offset as usize..a.end_offset as usize)
+                                .map(|p| p.to_vec())
+                        })
+                        .unwrap_or_default()
+                } else {
+                    Vec::new()
+                };
+                if span.pdf_regions.is_empty() && glyphs.is_empty() {
+                    skipped.push(ExportSkipped {
+                        id: item.id.clone(),
+                        page_index: a.page_index,
+                        quote: a.quote.chars().take(180).collect(),
+                        reason: "无法可靠映射到 PDF 的原字符位置",
+                    });
+                    continue;
+                }
+                let mark = pages.entry(a.page_index).or_insert_with(|| ExportMark {
+                    page: a.page_index,
+                    color: item.color.rgb(),
+                    rects: Vec::new(),
+                    glyphs: Vec::new(),
+                    note: String::new(),
+                    highlight: options.highlights,
+                    group: item.id.clone(),
+                });
+                mark.rects.extend(span.pdf_regions);
+                mark.glyphs.extend(glyphs);
+            }
+            if options.notes {
+                if let Some(mut first) = pages.first_entry() {
+                    first.get_mut().note = item.note;
+                }
+            }
+            marks.extend(
+                pages
+                    .into_values()
+                    .filter(|mark| mark.highlight || !mark.note.trim().is_empty()),
+            );
+            if marks.len() > 2000 || skipped.len() > 2000 {
+                return Err(fault("EXPORT_LIMIT", "标注过多，超过单次导出上限"));
+            }
+        }
+        Ok(ExportSelection {
+            sha256,
+            marks,
+            skipped,
+        })
+    }
+
     fn annotation(&self, id: &str, document: &str) -> Result<Annotation> {
         let row = self
             .repository

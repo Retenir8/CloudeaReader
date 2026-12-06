@@ -16,6 +16,11 @@ mod index_commands;
 mod library_commands;
 #[path = "library/pdf.rs"]
 mod pdf;
+#[path = "library/pdf_export.rs"]
+mod pdf_export;
+#[path = "commands/pdf_export.rs"]
+mod pdf_export_commands;
+use pdf_export_commands::*;
 use index_commands::*;
 #[path = "commands/search.rs"]
 mod search_commands;
@@ -107,6 +112,9 @@ fn main() {
     if std::env::args().nth(1).as_deref() == Some("--inspect-pdf") {
         std::process::exit(if pdf::helper() { 0 } else { 1 })
     }
+    if std::env::args().nth(1).as_deref() == Some("--annotate-pdf") {
+        std::process::exit(if pdf_export::helper() { 0 } else { 1 });
+    }
     tauri::Builder::default()
         .manage(Files::default())
         .manage(ReadingSessions::default())
@@ -169,6 +177,8 @@ fn main() {
             create_annotation,
             update_annotation,
             delete_annotation,
+            preview_annotated_pdf_export,
+            export_annotated_pdf,
             selection_anchor,
             lookup_word,
             bookmark_word,

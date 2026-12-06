@@ -116,3 +116,9 @@ list_annotations、create_annotation、update_annotation、delete_annotation 基
 `preview_translation({sessionId,request})` 根据会话中的原文构造预览。`request` 包含 `scope`（`selection`、`paragraph`、`section`、`document`）、`pageIndex`、可选的 `blockId` 或 `selection`、`language`（`zh`、`en`）、`tier` 和 `glossary`。响应显示目标服务、模型、系统提示、实际分批消息及缓存命中。待发送范围超预算时提示缩小范围。缓存可在禁止联网时读取。
 
 `start_translation({sessionId,previewId,events})` 消费三分钟内的一次性预览。每批发送前重新检查 BYOK 配置和授权。Channel 提供批次进度、增量、已保存结果、失败和取消。`cancel_ai({sessionId,requestId})` 终止当前及后续批次。SQLCipher 缓存按来源修订、文本、目标语言、模型配置、术语表和提示词版本区分。`edit_cached_translation` 单独保存用户修订，`clear_translation_cache` 清理当前文献译文。
+
+## Research Extension · R4 PDF 副本
+
+`preview_annotated_pdf_export({document,options})` 返回页数、可导出注释数、逐段跳过原因、签名或权限状态，以及绑定原件和标注清单的 `stamp`。`options` 包含 `highlights` 与 `notes`。`export_annotated_pdf({confirmation,events})` 接收相同文献、选项、`stamp` 和 `allowSkipped`、`allowSignatureChange`。Rust 打开原生保存窗口，前端不传路径。
+
+同一标注按页生成标准 PDF 注释，并保留已有原生注释。返回任务 ID 后可用 `cancel_storage_check` 停止。Channel 完成事件返回保存位置、写入数量、跳过项和原件哈希校验结果。新副本通过临时文件发布到尚未占用的路径。受权限限制文件、写入错误或校验失败会中止导出。扁平化目前不可用。
