@@ -4,6 +4,8 @@
 
 **[下载 Windows x64 安装候选](https://github.com/Retenir8/CloudeaReader/releases/tag/v1.0.0-rc.2)** · [安装与使用说明](INSTALL.md) · [开发指南](DEVELOPMENT.md)
 
+[观看功能演示](https://github.com/Retenir8/CloudeaReader/releases/download/v1.0.0-rc.2/CloudeaReader_Demo_zh-CN.mp4) · [章节、台词与论文来源](docs/DEMO.md)
+
 ## 开始阅读
 
 1. 在书架选择「导入文献」。本地 PDF 上限为 64 MiB。导入 arXiv 或 DOI 前，在设置中启用「仅用户主动请求」。
