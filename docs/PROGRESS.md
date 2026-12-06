@@ -193,3 +193,7 @@ Windows WebView2 通过回环 llama.cpp `b13024` 用 Qwen2.5-1.5B-Instruct Q4_K_
 迁移 015 将版本、原始提示词、来源锚点和笔记保存在 SQLCipher。报告历史支持重开和删除，文献删除时关联草稿一并清理。Windows 实测在没有模型配置时完成全流程，核对无图页范围和真实三页 PDF 的架构图、英文数据集原文、组件及数据集笔记保存、展开图形数据流、原文跳转、返回后的滚动和未移动的 PDF 视口。测试保存的内容为手工笔记，测试 PDF 保留在本地验收目录。
 
 Windows 报告专项和完整桌面回归通过。Rust 44 项、前端 5 项、Clippy、前端 lint 与 Tauri 调试构建通过，2 项联网测试默认忽略。真实 SQLCipher 测试覆盖 013 和 014 的迁移、草稿重开、本篇文献范围及删除清理。
+
+## Research Extension · R9 Windows 前端候选（本地候选完成）
+
+生成 Windows x64 NSIS 安装候选 `release/CloudeaReader_1.0.0-rc.1_ResearchUI_x64-setup.exe`，随附 SHA-256 文件。Windows WebView2 的报告界面通过五种宽度、三种 DPR 和三种主题的 45 组组合测试，以及键盘操作。013 版加密测试副本升级后恢复原 PDF 第 64 页。用独立目录解包核对发布版资源，并运行 PDF 文本解析和 OCR 栅格辅助程序。当前账户的既有安装继续保留。签名与干净系统验收列于 [Windows 候选验收报告](reports/RESEARCH_UI_RELEASE.md)。

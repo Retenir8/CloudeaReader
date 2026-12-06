@@ -153,6 +153,125 @@ export async function checkReadingReport({ read, send, waitFor, click, ipc }) {
     1,
   );
   assert.equal(await ipc("ai_profile", { tier: "deep" }), null);
+  if (process.env.CLOUDEA_SMOKE_REPORT_MATRIX === "1") {
+    await doClose();
+    const colors = new Set();
+    let combinations = 0;
+    for (const theme of ["paper", "green", "dark"]) {
+      await click("阅读设置");
+      await read(`(() => {
+        const select = [...document.querySelectorAll('.reader-menu select')]
+          .find(node => [...node.options].some(option => option.value === 'dark'));
+        Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(select,${JSON.stringify(theme)});
+        select.dispatchEvent(new Event('change',{bubbles:true}));
+      })()`);
+      await waitFor(() =>
+        read(`!!document.querySelector('.reading.theme-${theme}')`),
+      );
+      await click("阅读设置");
+      await open();
+      colors.add(await read(`getComputedStyle(${dialog}).backgroundColor`));
+      for (const frameWidth of [1440, 1280, 1180, 1000, 800]) {
+        for (const dpr of [1, 1.5, 2]) {
+          let width = frameWidth;
+          let height = 900;
+          let scale = dpr;
+          let viewport;
+          for (let attempt = 0; attempt < 3; attempt++) {
+            await send("Emulation.setDeviceMetricsOverride", {
+              width,
+              height,
+              deviceScaleFactor: scale,
+              mobile: false,
+            });
+            await send("Runtime.evaluate", {
+              expression:
+                "new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))",
+              awaitPromise: true,
+            });
+            viewport = await read(
+              "({width: innerWidth, height: innerHeight, dpr: devicePixelRatio})",
+            );
+            if (
+              Math.abs(viewport.width - frameWidth) <= 1 &&
+              Math.abs(viewport.height - 900) <= 1 &&
+              Math.abs(viewport.dpr - dpr) < 0.01
+            )
+              break;
+            width = Math.round((width * frameWidth) / viewport.width);
+            height = Math.round((height * 900) / viewport.height);
+            scale *= dpr / viewport.dpr;
+          }
+          assert.ok(
+            Math.abs(viewport.width - frameWidth) <= 1 &&
+              Math.abs(viewport.height - 900) <= 1 &&
+              Math.abs(viewport.dpr - dpr) < 0.01,
+            `Expected ${frameWidth}×900 at DPR ${dpr}, received ${JSON.stringify(viewport)}`,
+          );
+          const layout = await read(`(() => {
+            const panel = ${dialog};
+            const r = panel.getBoundingClientRect();
+            const close = panel.querySelector('button[aria-label="关闭精读报告"]').getBoundingClientRect();
+            return { x:r.x, right:r.right, top:r.top, bottom:r.bottom, close:close.right, scroll:panel.scrollWidth, inner:panel.clientWidth };
+          })()`);
+          assert.ok(
+            layout.x >= 0 &&
+              layout.right <= viewport.width &&
+              layout.top >= 0 &&
+              layout.bottom <= viewport.height,
+          );
+          assert.ok(
+            layout.close <= layout.right && layout.scroll <= layout.inner + 1,
+          );
+          combinations++;
+        }
+      }
+      if (process.env.CLOUDEA_UI_SCREENSHOTS === "1") {
+        const snapshot = await send("Page.captureScreenshot", {
+          format: "png",
+        });
+        await writeFile(
+          `.runtime/research-r9-report-${theme}.png`,
+          Buffer.from(snapshot.data, "base64"),
+        );
+      }
+      if (theme === "dark") {
+        await send("Input.dispatchKeyEvent", {
+          type: "keyDown",
+          key: "Tab",
+          code: "Tab",
+          windowsVirtualKeyCode: 9,
+        });
+        await send("Input.dispatchKeyEvent", {
+          type: "keyUp",
+          key: "Tab",
+          code: "Tab",
+          windowsVirtualKeyCode: 9,
+        });
+        assert.ok(await read(`${dialog}.contains(document.activeElement)`));
+        await send("Input.dispatchKeyEvent", {
+          type: "keyDown",
+          key: "Escape",
+          code: "Escape",
+          windowsVirtualKeyCode: 27,
+        });
+        await send("Input.dispatchKeyEvent", {
+          type: "keyUp",
+          key: "Escape",
+          code: "Escape",
+          windowsVirtualKeyCode: 27,
+        });
+        await waitFor(() => read(`!${dialog}?.open`));
+      } else {
+        await doClose();
+      }
+    }
+    await send("Emulation.clearDeviceMetricsOverride");
+    assert.equal(colors.size, 3);
+    console.log(
+      `Report layout and keyboard passed ${combinations} WebView2 checks across 5 widths, 3 DPRs and 3 themes`,
+    );
+  }
   console.log(
     "Offline report UI: exact prompt, real source excerpts and architecture crop, component and dataset edits, separate flow diagrams, source/scroll return, and encrypted history",
   );
