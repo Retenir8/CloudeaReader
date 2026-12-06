@@ -9,3 +9,24 @@ src-tauri/resources/windows/
 src-tauri/resources/licenses/dependencies/
 release/
 __pycache__/
+
+# Local credentials, document libraries, and design handoffs
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.pfx
+*.p12
+*.enc
+*.sqlite
+*.sqlite3
+*.db
+!src-tauri/resources/ecdict.db
+*.db-wal
+*.db-shm
+*.exe
+*.gguf
+*.traineddata
+CloudeaReader_UI_*.zip
+CloudeaReader-Signer.zip

@@ -2,6 +2,8 @@
 
 面向学术文献的本地桌面阅读器。Windows x64 候选版提供加密书架、原版 PDF 与重排阅读、离线英汉词典、文内引用、伴读共读、统计和加密备份。
 
+**[下载 Windows x64 安装候选](https://github.com/Retenir8/CloudeaReader/releases)** · [安装与使用说明](INSTALL.md) · [开发指南](DEVELOPMENT.md)
+
 ## 开始阅读
 
 1. 在书架选择「导入文献」。本地 PDF 上限为 64 MiB。导入 arXiv 或 DOI 前，在设置中启用「仅用户主动请求」。
@@ -20,22 +22,6 @@
 ## 备份与恢复
 
 在「设置 → 加密备份与恢复」输入独立口令并导出文件。备份包含书架、PDF、生词和统计，另行保管口令。恢复时输入相同口令并选择文件。成功后打开恢复出的资料库，原资料库留在原位置。更换设备后需重新激活，系统凭据库中的 API Key 可能需要重新录入。
-
-## Windows 开发和打包
-
-需要 Node.js 24、pnpm 10、Rust MSVC x64、Visual Studio C++ 工具链、WebView2、Python 及 OpenSSL 3 x64 开发库。开发时设置 OPENSSL_DIR 为含 include 和 lib 的目录，并将其 bin 目录加入 PATH。
-
-~~~powershell
-pnpm install --frozen-lockfile
-.\scripts\prepare-native.ps1
-pnpm tauri dev
-~~~
-
-Windows 安装候选使用 NSIS。指定已安装 conda-package-handling 的 Python，构建脚本会校验上游 OpenSSL 包和原生 PDFium，生成发行许可清单。
-
-~~~powershell
-.\scripts\build-windows.ps1 -CondaPython <Python可执行文件>
-~~~
 
 ## 项目资料
 
