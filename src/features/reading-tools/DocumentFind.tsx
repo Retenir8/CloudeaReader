@@ -38,6 +38,7 @@ export function DocumentFind({
   close,
   showHits,
   visit,
+  beforePdfVisit,
 }: {
   id: string;
   input: RefObject<HTMLInputElement | null>;
@@ -47,6 +48,7 @@ export function DocumentFind({
   close: () => void;
   showHits: (hits: SearchHit[]) => void;
   visit: (hit: SearchHit) => void;
+  beforePdfVisit: (query: string) => void;
 }) {
   const [query, setQuery] = useState("");
   const [options, setOptions] = useState({
@@ -63,6 +65,7 @@ export function DocumentFind({
     showHits(values);
     if (values[0]) visit(values[0]);
   });
+  const beforeFirstResult = useEffectEvent(beforePdfVisit);
 
   useEffect(() => {
     input.current?.focus({ preventScroll: true });
@@ -100,7 +103,10 @@ export function DocumentFind({
     setSelected(0);
     setWaiting(!!term && (!reflow || ready));
     if (!reflow) {
-      if (bus) dispatchPdfFind(bus, term, options);
+      if (bus) {
+        if (term) beforeFirstResult(term);
+        dispatchPdfFind(bus, term, options);
+      }
       return;
     }
     if (!term || !ready) return;
@@ -150,8 +156,10 @@ export function DocumentFind({
       const next = (selected + (previous ? -1 : 1) + hits.length) % hits.length;
       setSelected(next);
       visit(hits[next]);
-    } else if (!reflow && bus)
+    } else if (!reflow && bus) {
+      beforePdfVisit(term);
       dispatchPdfFind(bus, term, options, previous ? "previous" : "next");
+    }
   }
 
   return (

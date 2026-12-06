@@ -1,4 +1,5 @@
 mod blob;
+pub mod bookmarks;
 pub mod context;
 mod conversation;
 mod database;

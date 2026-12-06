@@ -9,8 +9,23 @@ import {
 import { invoke } from "@tauri-apps/api/core";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import type { EventBus, PDFViewer } from "pdfjs-dist/web/pdf_viewer.mjs";
+import type {
+  EventBus,
+  PDFLinkService,
+  PDFViewer,
+} from "pdfjs-dist/web/pdf_viewer.mjs";
 import { DocumentFind } from "../../features/reading-tools/DocumentFind";
+import {
+  ReaderNavigation,
+  type NavigationTab,
+} from "../../features/reading-tools/ReaderNavigation";
+import {
+  useNavigationHistory,
+  type Bookmark,
+  type OutlineItem,
+  type Position,
+  type Snapshot,
+} from "../../features/reading-tools/navigation";
 import type { SearchHit } from "../../features/reading-tools/search";
 import { loadPaper } from "./load";
 import { errorMessage } from "../../services/ipc";
@@ -67,13 +82,6 @@ import {
   themes,
   type Theme,
 } from "../../features/settings/appearance";
-type Position = {
-  pageIndex: number;
-  top: number;
-  left: number;
-  zoom: string;
-  theme: Theme;
-};
 type ReturnPosition = { pdf: Position; flow?: FlowPosition };
 export function Preview({
   paper,
@@ -97,6 +105,180 @@ export function Preview({
   const [currentFind, setCurrentFind] = useState<SearchHit>();
   const findTrigger = useRef<HTMLButtonElement>(null);
   const findInput = useRef<HTMLInputElement>(null);
+  const [navTab, setNavTab] = useState<NavigationTab>();
+  const [bookmarkRequest, setBookmarkRequest] = useState(0);
+  const bookmarkSelection = useRef<SelectedText | undefined>(undefined);
+  const navTrigger = useRef<HTMLButtonElement>(null);
+  const link = useRef<PDFLinkService | null>(null);
+  const history = useNavigationHistory(paper.id);
+  const pendingFind = useRef<{ point?: Snapshot; query: string } | undefined>(
+    undefined,
+  );
+  function visibleFlow() {
+    return Array.from(
+      root.current?.querySelectorAll<HTMLElement>(".reflow [data-block]") ?? [],
+    ).find((element) => element.getBoundingClientRect().bottom >= 116);
+  }
+  function snapshot(): Snapshot | undefined {
+    const position = latest.current;
+    if (!position) return;
+    const block = reflow ? visibleFlow() : undefined;
+    const flow = block?.dataset.block
+      ? {
+          page: Number(block.dataset.page) + 1,
+          block: block.dataset.block,
+          offset: block.getBoundingClientRect().top,
+        }
+      : undefined;
+    return {
+      pdf: { ...position },
+      flow,
+      flowFont: reflow ? flowFont : undefined,
+    };
+  }
+  function restoreSnapshot(point: Snapshot) {
+    const v = viewer.current;
+    if (!v) return;
+    navigation.current++;
+    const { pdf, flow, flowFont } = point;
+    reference.close();
+    setHighlight(undefined);
+    clearSelection();
+    if (v.currentScaleValue !== pdf.zoom) {
+      setManualZoom(pdf.zoom !== "page-width");
+      v.currentScaleValue = pdf.zoom;
+    }
+    const number = flow?.page ?? pdf.pageIndex + 1;
+    v.scrollPageIntoView({
+      pageNumber: number,
+      destArray: [null, { name: "XYZ" }, pdf.left, pdf.top, null],
+    });
+    setPage(number);
+    setResumeFlow(flow);
+    setFlowEntry((n) => n + 1);
+    if (flowFont !== undefined) setFlowFont(flowFont);
+    setReflow(!!flow);
+  }
+  function historyJump(index: number) {
+    const point = history.restore(index, snapshot());
+    if (point) restoreSnapshot(point);
+  }
+  function openNavigation(tab: NavigationTab, compose = false) {
+    setMenu(false);
+    reference.close();
+    if (find) closeFind();
+    if (!gutter.docked) closeChat.current?.();
+    setNavTab(tab);
+    if (compose) {
+      bookmarkSelection.current ??= selection?.text;
+      setBookmarkRequest((n) => n + 1);
+    }
+  }
+  function closeNavigation() {
+    setNavTab(undefined);
+    setBookmarkRequest(0);
+    bookmarkSelection.current = undefined;
+    navTrigger.current?.focus({ preventScroll: true });
+  }
+  function jumpFlow(anchor: Anchor) {
+    const paragraph = root.current?.querySelector<HTMLElement>(
+      `.reflow [data-block="${CSS.escape(anchor.blockId)}"]`,
+    );
+    if (paragraph) {
+      const container = paragraph.closest<HTMLElement>(".reflow");
+      if (container)
+        container.scrollTop += paragraph.getBoundingClientRect().top - 122;
+    } else {
+      setPage(anchor.pageIndex + 1);
+      setResumeFlow({
+        page: anchor.pageIndex + 1,
+        block: anchor.blockId,
+        offset: 122,
+      });
+      setFlowEntry((n) => n + 1);
+    }
+  }
+  function outlineJump(item: OutlineItem) {
+    if (item.destination && link.current) {
+      history.remember(snapshot(), item.title);
+      navigation.current++;
+      setHighlight(undefined);
+      clearSelection();
+      setReflow(false);
+      void link.current
+        .goToDestination(item.destination)
+        .catch(() => setToolError("无法打开目录位置"));
+    } else if (item.anchor) {
+      if (reflow) {
+        history.remember(snapshot(), item.title);
+        jumpFlow(item.anchor);
+      } else jumpToAnchor(item.anchor, item.title);
+    }
+  }
+  function bookmarkJump(item: Bookmark) {
+    if (!item.available) return;
+    if (item.needsReview)
+      setToolError("书签的文字位置已变更，已打开保存时的原页");
+    if (item.anchor && reflow && item.anchor.blockId) {
+      history.remember(snapshot(), item.name);
+      jumpFlow(item.anchor);
+    } else if (item.anchor) jumpToAnchor(item.anchor, item.name);
+    else {
+      history.remember(snapshot(), item.name, { pdf: item.position });
+      restoreSnapshot({ pdf: item.position });
+    }
+  }
+  async function saveBookmark(name: string) {
+    const current = snapshot();
+    if (!current) throw new Error("请等待原文页面加载完成");
+    let selected = bookmarkSelection.current ?? selection?.text;
+    if (!selected && reflow) {
+      const block = visibleFlow();
+      const quote = Array.from(
+        block?.querySelector("[data-reflow-text]")?.textContent ?? "",
+      )
+        .slice(0, 120)
+        .join("")
+        .trimEnd();
+      if (block?.dataset.block && quote) {
+        selected = {
+          quote,
+          blockId: block.dataset.block,
+          pageIndex: Number(block.dataset.page),
+          startOffset: 0,
+          endOffset: Array.from(quote).length,
+          regions: [],
+        };
+      }
+    }
+    const pageIndex =
+      selected?.pageIndex ?? (reflow ? page - 1 : current.pdf.pageIndex);
+    const position =
+      pageIndex === current.pdf.pageIndex
+        ? current.pdf
+        : { ...current.pdf, pageIndex, left: 0, top: 0 };
+    const save = (selection?: SelectedText) =>
+      invoke<Bookmark>("create_bookmark", {
+        document: paper.id,
+        input: { name, position, selection },
+      });
+    try {
+      return await save(selected);
+    } catch (error) {
+      if (
+        !selected ||
+        typeof error !== "object" ||
+        error === null ||
+        !("code" in error) ||
+        error.code !== "INVALID_DOCUMENT"
+      )
+        throw error;
+      setToolError("无法保存文字锚点，书签将定位到原页");
+      return save();
+    } finally {
+      bookmarkSelection.current = undefined;
+    }
+  }
   const root = useRef<HTMLElement>(null);
   const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
   const [selection, setSelection] = useState<Capture | null>(null);
@@ -130,7 +312,13 @@ export function Preview({
     if (exitReflow.current) exitReflow.current();
     else setReflow(true);
   }
-  function goTo(pageIndex: number, region: Rect, regions: Rect[] = []) {
+  function goTo(
+    pageIndex: number,
+    region: Rect,
+    regions: Rect[] = [],
+    label?: string,
+  ) {
+    if (label) history.remember(snapshot(), label);
     setReflow(false);
     setSelection(null);
     window.getSelection()?.removeAllRanges();
@@ -164,21 +352,23 @@ export function Preview({
         });
   }
   function original(b?: Block) {
-    if (b) goTo(b.pageIndex, b.rect);
+    if (b) goTo(b.pageIndex, b.rect, [], "查看原版位置");
     else setReflow(false);
   }
-  function jumpToAnchor(anchor: Anchor) {
+  function jumpToAnchor(anchor: Anchor, label?: string) {
     reference.close();
     if (anchor.regions[0])
-      goTo(anchor.pageIndex, anchor.regions[0], anchor.regions);
+      goTo(anchor.pageIndex, anchor.regions[0], anchor.regions, label);
   }
   function openFind() {
     setMenu(false);
+    if (navTab) closeNavigation();
     setFind(true);
     findInput.current?.focus({ preventScroll: true });
   }
   function closeFind() {
     setFind(false);
+    pendingFind.current = undefined;
     setFindHits([]);
     setCurrentFind(undefined);
     findTrigger.current?.focus({ preventScroll: true });
@@ -189,25 +379,16 @@ export function Preview({
     setCurrentFind(hit);
     if ((hit.confidence ?? 0) < 0.55) {
       setToolError("该命中所在位置只能在原版核对");
-      goTo(anchor.pageIndex, anchor.regions[0] ?? { x: 0, y: 0, w: 0, h: 0 });
+      goTo(
+        anchor.pageIndex,
+        { x: 0, y: 0, w: 0, h: 0 },
+        [],
+        `查找 · ${anchor.quote}`,
+      );
       return;
     }
-    const paragraph = root.current?.querySelector<HTMLElement>(
-      `.reflow [data-block="${CSS.escape(anchor.blockId)}"]`,
-    );
-    if (paragraph) {
-      const reflow = paragraph.closest<HTMLElement>(".reflow");
-      if (reflow)
-        reflow.scrollTop += paragraph.getBoundingClientRect().top - 122;
-    } else {
-      setPage(anchor.pageIndex + 1);
-      setResumeFlow({
-        page: anchor.pageIndex + 1,
-        block: anchor.blockId,
-        offset: 122,
-      });
-      setFlowEntry((n) => n + 1);
-    }
+    history.remember(snapshot(), `查找 · ${anchor.quote}`);
+    jumpFlow(anchor);
   }
   function jumpToReference(
     anchor: Anchor,
@@ -236,7 +417,12 @@ export function Preview({
     if (!keepOpen) reference.close();
     const target = region ?? anchor.regions[0];
     if (target)
-      goTo(anchor.pageIndex, target, region ? [region] : anchor.regions);
+      goTo(
+        anchor.pageIndex,
+        target,
+        region ? [region] : anchor.regions,
+        anchor.quote.slice(0, 90) || "文内引用",
+      );
   }
   function beginFrame(kind: "text" | "image") {
     clearSelection();
@@ -274,6 +460,7 @@ export function Preview({
     setReflow(!!flow);
   }
   function jumpPage(n: number) {
+    if (n !== page) history.remember(snapshot(), `第 ${n} 页`);
     if (viewer.current) viewer.current.currentPageNumber = n;
     setResumeFlow(undefined);
     setFlowEntry((entry) => entry + 1);
@@ -316,6 +503,20 @@ export function Preview({
     [bar, setBar] = useState(true),
     [menu, setMenu] = useState(false);
   const [manualZoom, setManualZoom] = useState(false);
+  const completePdfFind = useEffectEvent(
+    (event: { rawQuery?: string; state: number }, matched: boolean) => {
+      const pending = pendingFind.current;
+      if (!pending || pending.query !== event.rawQuery || event.state === 3)
+        return;
+      if (event.state === 1) {
+        pendingFind.current = undefined;
+        return;
+      }
+      if (!matched) return;
+      pendingFind.current = undefined;
+      history.remember(pending.point, `查找 · ${pending.query}`);
+    },
+  );
   const [showReferences, setShowReferences] = useState(false);
   const readerSettings = useRef<HTMLButtonElement>(null);
   const gutter = useReaderViewport(root, page, reflow);
@@ -325,7 +526,8 @@ export function Preview({
     pin: boolean,
     source?: HTMLElement,
   ) {
-    if (editor || framing) return;
+    if (editor || framing || (navTab && !pin)) return;
+    if (navTab) closeNavigation();
     if (!gutter.docked && chatOpen) {
       if (!pin) return;
       closeChat.current?.();
@@ -333,7 +535,12 @@ export function Preview({
     reference.open(mention, box, pin, source);
   }
   useEffect(() => {
-    if (chatOpen && !gutter.docked) reference.close();
+    if (chatOpen && !gutter.docked) {
+      reference.close();
+      setNavTab(undefined);
+      setBookmarkRequest(0);
+      bookmarkSelection.current = undefined;
+    }
   }, [chatOpen, gutter.docked]);
   useEffect(() => {
     if (editor) reference.close();
@@ -364,7 +571,7 @@ export function Preview({
         ? span.pdfRegions.map((r) => fromPdfRect(r, v.original))
         : span.anchor.regions;
     setMarkCard(undefined);
-    goTo(span.anchor.pageIndex, rectangles[0], rectangles);
+    goTo(span.anchor.pageIndex, rectangles[0], rectangles, "已保存批注");
   }
   const mentions = useMentions(paper.id, page - 1, index.ready);
   const otherPageMentions = useMentions(
@@ -549,6 +756,7 @@ export function Preview({
       const v = new mod.PDFViewer(options);
       linkService.setViewer(v);
       linkService.setDocument(doc);
+      link.current = linkService;
       viewer.current = v;
       setPdf(doc);
       setFindBus(bus);
@@ -583,6 +791,17 @@ export function Preview({
       bus.on("pagechanging", (e: { pageNumber: number }) =>
         setPage(e.pageNumber),
       );
+      bus.on(
+        "updatefindcontrolstate",
+        (event: { rawQuery?: string; state: number }) => {
+          const match = findController.selected;
+          completePdfFind(
+            event,
+            !!match && match.pageIdx >= 0 && match.matchIdx >= 0,
+          );
+        },
+        { signal: abort.signal },
+      );
       bus.on("textlayerrendered", () => setIndexRequested(true), {
         once: true,
       });
@@ -616,6 +835,7 @@ export function Preview({
       abort.abort();
       viewer.current?.cleanup();
       viewer.current = null;
+      link.current = null;
       void loading.destroy();
     };
     // Reader sessions remount when the paper changes.
@@ -626,6 +846,10 @@ export function Preview({
       e.preventDefault();
       if (!e.repeat) void full();
     } else if (e.key === "Escape") {
+      if (navTab) {
+        closeNavigation();
+        return;
+      }
       if (find) {
         closeFind();
         return;
@@ -686,7 +910,7 @@ export function Preview({
         if (!(
           event.target instanceof Element &&
           event.target.closest(
-            ".reading-popover,.companion,.annotation-edge,.annotation-feedback,.document-find",
+            ".reading-popover,.companion,.annotation-edge,.annotation-feedback,.document-find,.reader-navigation",
           )
         ))
           readSelection();
@@ -774,9 +998,27 @@ export function Preview({
         />
       )}
       <header
-        className={"reading-toolbar " + (bar || menu || find ? "shown" : "")}
+        className={
+          "reading-toolbar " + (bar || menu || find || navTab ? "shown" : "")
+        }
       >
         <button onClick={back}>← 返回书架</button>
+        <button
+          aria-label="阅读后退"
+          title="阅读后退"
+          disabled={history.cursor <= 0}
+          onClick={() => historyJump(history.cursor - 1)}
+        >
+          ←
+        </button>
+        <button
+          aria-label="阅读前进"
+          title="阅读前进"
+          disabled={history.cursor >= history.entries.length - 1}
+          onClick={() => historyJump(history.cursor + 1)}
+        >
+          →
+        </button>
         <button
           disabled={!pages}
           onClick={() => {
@@ -798,10 +1040,30 @@ export function Preview({
           查找
         </button>
         <button
+          ref={navTrigger}
+          aria-expanded={!!navTab}
+          onClick={() =>
+            navTab ? closeNavigation() : openNavigation("outline")
+          }
+        >
+          导航
+        </button>
+        <button
+          aria-label="新增书签"
+          title="新增书签"
+          onPointerDown={() => {
+            bookmarkSelection.current = selection?.text;
+          }}
+          onClick={() => openNavigation("bookmarks", true)}
+        >
+          ☆
+        </button>
+        <button
           ref={readerSettings}
           aria-expanded={menu}
           onClick={() => {
             if (find) closeFind();
+            if (navTab) closeNavigation();
             setMenu(!menu);
             setShowReferences(false);
           }}
@@ -823,10 +1085,35 @@ export function Preview({
           ready={index.ready}
           close={closeFind}
           visit={visitFind}
+          beforePdfVisit={(query) => {
+            pendingFind.current = { point: snapshot(), query };
+          }}
           showHits={(hits) => {
             setFindHits(hits);
             if (!hits.length) setCurrentFind(undefined);
           }}
+        />
+      )}
+      {navTab && (
+        <ReaderNavigation
+          document={paper.id}
+          pdf={pdf}
+          tab={navTab}
+          select={setNavTab}
+          startBookmark={bookmarkRequest}
+          page={page}
+          ready={index.ready}
+          indexMessage={index.message}
+          entries={history.entries}
+          cursor={history.cursor}
+          keepHistory={history.keep}
+          historyError={history.error}
+          changeKeepHistory={history.changeKeep}
+          close={closeNavigation}
+          outlineJump={outlineJump}
+          bookmarkJump={bookmarkJump}
+          historyJump={historyJump}
+          save={saveBookmark}
         />
       )}
       <output
@@ -1103,7 +1390,7 @@ export function Preview({
         closeRef={closeChat}
         jump={(anchor) => {
           void invoke<Anchor>("resolve_anchor", { anchor })
-            .then(jumpToAnchor)
+            .then((resolved) => jumpToAnchor(resolved, "金毛回答的原文证据"))
             .catch(() => setToolError("这条对话引用的原文位置已不可用"));
         }}
         session={pet.session}

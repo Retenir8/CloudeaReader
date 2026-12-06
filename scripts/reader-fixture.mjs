@@ -23,6 +23,9 @@ export function readerFixture(key, withFigure = false) {
         " >>",
     );
   const annotations = [
+    ...(withFigure
+      ? ["BT /F1 14 Tf 36 654 Td (1. Research methods) Tj ET"]
+      : []),
     "BT /F1 15 Tf 36 620 Td (Robustness is shown in Table I.) Tj ET",
     "BT /F1 15 Tf 36 545 Td (Table I. Validation results) Tj ET",
     "36 530 m 265 530 l S",
@@ -75,6 +78,14 @@ export function readerFixture(key, withFigure = false) {
         `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`,
       );
     }
+    const outline = objects.length + 1;
+    objects[0] = `<< /Type /Catalog /Pages 2 0 R /Outlines ${outline} 0 R >>`;
+    objects.push(
+      `<< /Type /Outlines /First ${outline + 1} 0 R /Last ${outline + 2} 0 R /Count 3 >>`,
+      `<< /Title (Starting point) /Parent ${outline} 0 R /Dest [6 0 R /Fit] /Next ${outline + 2} 0 R >>`,
+      `<< /Title (Research methods) /Parent ${outline} 0 R /Prev ${outline + 1} 0 R /Dest [69 0 R /XYZ 36 679 null] /First ${outline + 3} 0 R /Last ${outline + 3} 0 R /Count 1 >>`,
+      `<< /Title (Measured curve) /Parent ${outline + 2} 0 R /Dest [70 0 R /XYZ 36 615 null] >>`,
+    );
   }
   let parts = ["%PDF-1.4\n% " + key + "\n"],
     length = parts[0].length;

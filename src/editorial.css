@@ -795,7 +795,7 @@
   position: absolute;
   left: 50%;
   transform: translateX(-50%);
-  max-width: calc(100vw - 460px);
+  max-width: calc(100vw - 570px);
   overflow: hidden;
   text-overflow: ellipsis;
   pointer-events: none;
@@ -808,8 +808,97 @@
 .reading-toolbar > .reader-find-trigger {
   margin-left: auto;
 }
-.reading-toolbar > .reader-find-trigger + button {
+.reading-toolbar > .reader-find-trigger ~ button {
   margin-left: 0;
+}
+.editorial .reader-navigation {
+  position: fixed;
+  z-index: 9;
+  top: 72px;
+  left: 16px;
+  width: min(258px, calc(100% - 32px));
+  max-height: min(72vh, calc(100vh - 110px));
+  overflow: auto;
+  padding: 8px 12px 12px;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: 0 5px 14px #17171712;
+}
+.reader-navigation > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0;
+  border: none;
+}
+.reader-navigation > header strong {
+  font: 600 14px/1.4 var(--ui);
+}
+.reader-navigation-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border);
+}
+.editorial .reader-navigation-tabs button[aria-pressed="true"] {
+  background: var(--soft);
+  color: var(--accent);
+}
+.reader-navigation-list {
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.editorial .navigation-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding-inline: 6px;
+  text-align: start;
+}
+.navigation-row span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.editorial .navigation-row[aria-current="location"] {
+  opacity: 1;
+  background: var(--soft);
+}
+.reader-navigation small {
+  color: var(--muted);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.navigation-bookmark {
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 3px;
+}
+.navigation-bookmark-actions {
+  display: flex;
+  font-size: 12px;
+}
+.navigation-bookmark-form input {
+  width: 100%;
+  margin-bottom: 6px;
+}
+.reader-navigation p {
+  font-size: 12px;
+  margin: 8px 4px;
+}
+.navigation-keep-history {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  min-height: 32px;
+  margin-inline: 4px;
+  font-size: 12px;
+  color: var(--muted);
 }
 .editorial .document-find {
   position: fixed;

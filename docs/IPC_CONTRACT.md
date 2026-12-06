@@ -104,3 +104,9 @@ list_annotations、create_annotation、update_annotation、delete_annotation 基
 `search_document({requestId,id,query,options})` 检索当前源修订的正文，`options` 包含 `caseSensitive`、`entireWord`。匹配在段落内，返回最多 500 项及截断状态。文本片段的 `start`、`end` 与锚点范围均使用 Unicode 码点。原版使用 PDF.js 查找，与重排的 SQLCipher 索引彼此独立。
 
 `cancel_search({token})` 取消读取中的请求，`token` 为该请求 ID。`get_index_status({filter})` 报告完整、部分、缺少可靠文本层和待索引文献数量。`start_search_index({filter,events})` 返回后台任务 ID，可用 `cancel_storage_check` 取消。`filter` 包含 `folderId` 和 `tagIds`。Channel 发送已处理计数、失败计数及真实阶段。当前 PDF、文献 IR 和批注存储继续为权威来源。
+
+## Research Extension · R2 阅读导航
+
+原版内建目录通过 PDF.js 读取并解析内部目的地。`list_outline({document})` 返回现有 IR 中可信章节标题及原文锚点，供缺少内建目录时使用。`list_bookmarks({document})` 返回按页排序的书签和定位状态。`create_bookmark({document,input})` 接收书签名、PDF 位置及可选选区，Rust 校验同源后创建。`update_bookmark({document,id,name})`、`delete_bookmark({document,id})` 均检查文献归属。
+
+`get_navigation_history({document})` 返回保存开关和记录。`save_navigation_history({document,history})` 只在开启保存时提交最多 100 条离散跳转。传 `null` 关闭并清理保存的历史。来源变化时旧记录回退到可验证的位置，连续滚动沿用原阅读进度存储。

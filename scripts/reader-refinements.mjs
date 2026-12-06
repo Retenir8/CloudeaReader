@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { once } from "node:events";
 import { createServer } from "node:http";
 import { checkResearchSearch } from "./research-search.mjs";
+import { checkReaderNavigation } from "./research-navigation.mjs";
 
 export async function checkReaderRefinements({
   read,
@@ -12,6 +13,7 @@ export async function checkReaderRefinements({
   card,
 }) {
   await checkResearchSearch({ read, send, waitFor, click, ipc, card });
+  await checkReaderNavigation({ read, send, waitFor, click, ipc, card });
   const original = await ipc("get_shortcuts", {});
   const model = "refinement-test";
   const requests = [];

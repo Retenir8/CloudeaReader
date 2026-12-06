@@ -5,6 +5,9 @@ use ai_commands::*;
 #[path = "commands/annotation.rs"]
 mod annotation_commands;
 use annotation_commands::*;
+#[path = "commands/bookmarks.rs"]
+mod bookmark_commands;
+use bookmark_commands::*;
 #[path = "library/extract.rs"]
 mod extract;
 #[path = "commands/index.rs"]
@@ -152,6 +155,13 @@ fn main() {
             start_parse,
             get_document_blocks,
             resolve_anchor,
+            list_outline,
+            list_bookmarks,
+            create_bookmark,
+            update_bookmark,
+            delete_bookmark,
+            get_navigation_history,
+            save_navigation_history,
             list_annotations,
             create_annotation,
             update_annotation,
