@@ -9,7 +9,7 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 tauri = { version = "2", features = [] }
 serde = { version = "1", features = ["derive"] }
-rusqlite = { version = "0.43", features = ["bundled-sqlcipher", "fallible_uint"] }
+rusqlite = { version = "0.43", features = ["bundled-sqlcipher", "fallible_uint", "functions", "hooks"] }
 keyring = { version = "3", features = ["windows-native"] }
 tempfile = "3"
 uuid = { version = "1", features = ["v4"] }
@@ -23,6 +23,8 @@ sha2 = "0.10"
 reqwest = {version="0.12", features= ["blocking", "json", "native-tls"],default-features=false}
 serde_json = "1"
 regex = "1"
+icu_normalizer = { version = "2.4", default-features = false, features = ["compiled_data"] }
+unicode-segmentation = "1.13"
 percent-encoding = "2"
 dom_query = {version="0.30",default-features=false}
 rfd = "0.15"

@@ -96,3 +96,11 @@ library_sidebar({scope}) 返回范围内标签计数与文件夹。query_library
 ## UI V3 · 高光与批注
 
 list_annotations、create_annotation、update_annotation、delete_annotation 基于文献 ID。create_annotation 接收多选区，Rust 重新生成该文献 SourceAnchor。原版分段额外存储 CropBox 归一化矩形和引文上下文，重排用 Unicode 码点偏移。推断位置不可用时保留原版回溯。
+
+## Research Extension · R1 搜索
+
+`search_library({requestId,query})` 按文献分组。`query` 包含 `folderId`（`all`、`unfiled` 或目录 ID）、`tagIds`、`query`、`field`（`all`、`metadata`、`body`、`note`）、`sort` 和 `offset`。结果附索引覆盖、字符片段和可用的原文锚点。`search_document_hits({requestId,query})` 按匹配记录分页，`query` 包含 `id`、`query`、`field` 和 `offset`。正文记录为段落，批注记录为关联标记。
+
+`search_document({requestId,id,query,options})` 检索当前源修订的正文，`options` 包含 `caseSensitive`、`entireWord`。匹配在段落内，返回最多 500 项及截断状态。文本片段的 `start`、`end` 与锚点范围均使用 Unicode 码点。原版使用 PDF.js 查找，与重排的 SQLCipher 索引彼此独立。
+
+`cancel_search({token})` 取消读取中的请求，`token` 为该请求 ID。`get_index_status({filter})` 报告完整、部分、缺少可靠文本层和待索引文献数量。`start_search_index({filter,events})` 返回后台任务 ID，可用 `cancel_storage_check` 取消。`filter` 包含 `folderId` 和 `tagIds`。Channel 发送已处理计数、失败计数及真实阶段。当前 PDF、文献 IR 和批注存储继续为权威来源。

@@ -9,7 +9,9 @@ import {
 import { invoke } from "@tauri-apps/api/core";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import type { PDFViewer } from "pdfjs-dist/web/pdf_viewer.mjs";
+import type { EventBus, PDFViewer } from "pdfjs-dist/web/pdf_viewer.mjs";
+import { DocumentFind } from "../../features/reading-tools/DocumentFind";
+import type { SearchHit } from "../../features/reading-tools/search";
 import { loadPaper } from "./load";
 import { errorMessage } from "../../services/ipc";
 import type { Paper } from "../../features/library/api";
@@ -89,6 +91,12 @@ export function Preview({
   const flowZoomAnchor = useRef<
     { block: HTMLElement; fraction: number; y: number } | undefined
   >(undefined);
+  const [find, setFind] = useState(false);
+  const [findBus, setFindBus] = useState<EventBus | null>(null);
+  const [findHits, setFindHits] = useState<SearchHit[]>([]);
+  const [currentFind, setCurrentFind] = useState<SearchHit>();
+  const findTrigger = useRef<HTMLButtonElement>(null);
+  const findInput = useRef<HTMLInputElement>(null);
   const root = useRef<HTMLElement>(null);
   const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
   const [selection, setSelection] = useState<Capture | null>(null);
@@ -163,6 +171,43 @@ export function Preview({
     reference.close();
     if (anchor.regions[0])
       goTo(anchor.pageIndex, anchor.regions[0], anchor.regions);
+  }
+  function openFind() {
+    setMenu(false);
+    setFind(true);
+    findInput.current?.focus({ preventScroll: true });
+  }
+  function closeFind() {
+    setFind(false);
+    setFindHits([]);
+    setCurrentFind(undefined);
+    findTrigger.current?.focus({ preventScroll: true });
+  }
+  function visitFind(hit: SearchHit) {
+    const anchor = hit.anchor;
+    if (!anchor) return;
+    setCurrentFind(hit);
+    if ((hit.confidence ?? 0) < 0.55) {
+      setToolError("该命中所在位置只能在原版核对");
+      goTo(anchor.pageIndex, anchor.regions[0] ?? { x: 0, y: 0, w: 0, h: 0 });
+      return;
+    }
+    const paragraph = root.current?.querySelector<HTMLElement>(
+      `.reflow [data-block="${CSS.escape(anchor.blockId)}"]`,
+    );
+    if (paragraph) {
+      const reflow = paragraph.closest<HTMLElement>(".reflow");
+      if (reflow)
+        reflow.scrollTop += paragraph.getBoundingClientRect().top - 122;
+    } else {
+      setPage(anchor.pageIndex + 1);
+      setResumeFlow({
+        page: anchor.pageIndex + 1,
+        block: anchor.blockId,
+        offset: 122,
+      });
+      setFlowEntry((n) => n + 1);
+    }
   }
   function jumpToReference(
     anchor: Anchor,
@@ -485,17 +530,28 @@ export function Preview({
       ]);
       if (!live || !host.current) return;
       const bus = new mod.EventBus();
+      const linkService = new mod.PDFLinkService({ eventBus: bus });
+      const findController = new mod.PDFFindController({
+        linkService,
+        eventBus: bus,
+        delay: 200,
+      });
       const options = {
         container: host.current,
         eventBus: bus,
+        linkService,
+        findController,
         removePageBorders: true,
         annotationMode: 0,
         maxCanvasPixels: 8000000,
         abortSignal: abort.signal,
       };
       const v = new mod.PDFViewer(options);
+      linkService.setViewer(v);
+      linkService.setDocument(doc);
       viewer.current = v;
       setPdf(doc);
+      setFindBus(bus);
       setPages(doc.numPages);
       bus.on("pagesinit", () => {
         setManualZoom(!!previous && !isNaN(Number(previous.zoom)));
@@ -520,7 +576,7 @@ export function Preview({
               if (live) jumpToAnchor(anchor);
             })
             .catch(() => {
-              if (live) setToolError("此生词的原文位置已无法可靠定位");
+              if (live) setToolError("此条目的原文位置已无法可靠定位");
             });
         }
       });
@@ -570,6 +626,10 @@ export function Preview({
       e.preventDefault();
       if (!e.repeat) void full();
     } else if (e.key === "Escape") {
+      if (find) {
+        closeFind();
+        return;
+      }
       if (selection) {
         clearSelection();
         return;
@@ -597,6 +657,9 @@ export function Preview({
     } else if (matchesShortcut(e, shortcuts.fit)) {
       e.preventDefault();
       if (!e.repeat) fit();
+    } else if (matchesShortcut(e, "Ctrl+KeyF")) {
+      e.preventDefault();
+      if (!e.repeat) openFind();
     }
   });
   useEffect(() => {
@@ -623,7 +686,7 @@ export function Preview({
         if (!(
           event.target instanceof Element &&
           event.target.closest(
-            ".reading-popover,.companion,.annotation-edge,.annotation-feedback",
+            ".reading-popover,.companion,.annotation-edge,.annotation-feedback,.document-find",
           )
         ))
           readSelection();
@@ -690,6 +753,8 @@ export function Preview({
           resume={resumeFlow}
           font={flowFont}
           setFont={setFlowFont}
+          findHits={findHits}
+          currentFind={currentFind}
           initialY={(() => {
             const el = host.current?.querySelector<HTMLElement>(
               `[data-page-number="${page}"]`,
@@ -708,7 +773,9 @@ export function Preview({
           }}
         />
       )}
-      <header className={"reading-toolbar " + (bar || menu ? "shown" : "")}>
+      <header
+        className={"reading-toolbar " + (bar || menu || find ? "shown" : "")}
+      >
         <button onClick={back}>← 返回书架</button>
         <button
           disabled={!pages}
@@ -723,9 +790,18 @@ export function Preview({
           {paper.title}
         </span>
         <button
+          className="reader-find-trigger"
+          ref={findTrigger}
+          aria-expanded={find}
+          onClick={find ? closeFind : openFind}
+        >
+          查找
+        </button>
+        <button
           ref={readerSettings}
           aria-expanded={menu}
           onClick={() => {
+            if (find) closeFind();
             setMenu(!menu);
             setShowReferences(false);
           }}
@@ -738,6 +814,21 @@ export function Preview({
           value={pages ? page : 0}
         />
       </header>
+      {find && (
+        <DocumentFind
+          id={paper.id}
+          input={findInput}
+          bus={findBus}
+          reflow={reflow}
+          ready={index.ready}
+          close={closeFind}
+          visit={visitFind}
+          showHits={(hits) => {
+            setFindHits(hits);
+            if (!hits.length) setCurrentFind(undefined);
+          }}
+        />
+      )}
       <output
         className="reader-position"
         aria-label={reflow ? "重排页码" : "原版页码"}

@@ -14,6 +14,9 @@ mod library_commands;
 #[path = "library/pdf.rs"]
 mod pdf;
 use index_commands::*;
+#[path = "commands/search.rs"]
+mod search_commands;
+use search_commands::*;
 #[path = "commands/license.rs"]
 mod license_commands;
 use license_commands::*;
@@ -101,6 +104,7 @@ fn main() {
     tauri::Builder::default()
         .manage(Files::default())
         .manage(ReadingSessions::default())
+        .manage(SearchRequests::default())
         .on_window_event(|w, e| {
             if let tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) = e {
                 dropped(w, paths)
@@ -129,6 +133,12 @@ fn main() {
             get_document,
             library_sidebar,
             query_library,
+            search_library,
+            search_document_hits,
+            search_document,
+            get_index_status,
+            cancel_search,
+            start_search_index,
             set_collapsed_folders,
             save_folder,
             delete_folder,

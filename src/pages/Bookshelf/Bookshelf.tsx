@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { invoke, isTauri } from "@tauri-apps/api/core";
+import { Channel, invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import {
   startImport,
@@ -8,7 +8,6 @@ import {
   type Source,
   type Sidebar,
   type Placement,
-  type LibraryPage,
 } from "../../features/library/api";
 import {
   CollectionDialog,
@@ -17,8 +16,17 @@ import {
   type Edit,
 } from "../../features/library/Organization";
 import { Preview } from "../Reader/Preview";
+import { LibraryHits } from "../../features/reading-tools/LibraryHits";
 import { WordBook } from "../../features/reading-tools/WordBook";
 import type { Anchor } from "../../features/reading-tools/anchors";
+import {
+  searchCoverageText,
+  startSearch,
+  type SearchCoverage,
+  type SearchField,
+  type SearchIndexEvent,
+  type SearchLibraryPage,
+} from "../../features/reading-tools/search";
 import { Settings } from "../../features/settings/Settings";
 import {
   defaultShortcuts,
@@ -45,10 +53,17 @@ export function Bookshelf({ diagnostics }: { diagnostics?: () => void }) {
   const native = isTauri();
   const [shortcuts, setShortcuts] = useState(defaultShortcuts);
   const [sidebar, setSidebar] = useState(empty);
-  const [data, setData] = useState<LibraryPage>({ papers: [], total: 0 });
+  const [data, setData] = useState<SearchLibraryPage>({ papers: [], total: 0 });
   const [scope, setScope] = useState("all");
   const [tagIds, setTagIds] = useState<string[]>([]);
   const [search, setSearch] = useState("");
+  const [field, setField] = useState<SearchField>("all");
+  const [coverage, setCoverage] = useState<SearchCoverage>();
+  const [searching, setSearching] = useState(false);
+  const [searchError, setSearchError] = useState("");
+  const searchInput = useRef<HTMLInputElement>(null);
+  const indexTask = useRef<Promise<string> | null>(null);
+  const [indexing, setIndexing] = useState("");
   const [sort, setSort] = useState("recent");
   const [offset, setOffset] = useState(0);
   const [version, refresh] = useState(0);
@@ -99,13 +114,33 @@ export function Bookshelf({ diagnostics }: { diagnostics?: () => void }) {
     };
   }, [native, scope, version]);
   useEffect(() => {
-    if (!native) return;
+    if (!native || opened || view !== "library") return;
     let active = true;
+    let cancel: (() => void) | undefined;
+    const term = search.trim();
+    setSearching(!!term);
+    setSearchError("");
     const timeout = setTimeout(
       () => {
-        void invoke<LibraryPage>("query_library", {
-          query: { scope, tagIds, search, sort, offset },
-        })
+        const args = { folderId: scope, tagIds };
+        const request = term
+          ? startSearch<SearchLibraryPage>("search_library", {
+              query: { ...args, query: term, field, sort, offset },
+            })
+          : undefined;
+        cancel = request?.cancel;
+        if (!request)
+          void invoke<SearchCoverage>("get_index_status", { filter: args })
+            .then((status) => {
+              if (active) setCoverage(status);
+            })
+            .catch(() => {});
+        void (
+          request?.result ??
+          invoke<SearchLibraryPage>("query_library", {
+            query: { scope, tagIds, search: "", sort, offset },
+          })
+        )
           .then((next) => {
             if (!active) return;
             if (offset > 0 && offset >= next.total)
@@ -113,19 +148,40 @@ export function Bookshelf({ diagnostics }: { diagnostics?: () => void }) {
                 Math.max(0, Math.floor((next.total - 1) / limit) * limit),
               );
             else setData(next);
+            if (next.coverage) setCoverage(next.coverage);
             setLoaded(true);
           })
           .catch((error) => {
-            if (active) setError(errorMessage(error));
+            if (active) {
+              if (term) {
+                setData({ papers: [], total: 0 });
+                setSearchError(errorMessage(error));
+              } else setError(errorMessage(error));
+            }
+          })
+          .finally(() => {
+            if (active) setSearching(false);
           });
       },
-      search ? 130 : 0,
+      term ? 200 : 0,
     );
     return () => {
       active = false;
       clearTimeout(timeout);
+      cancel?.();
     };
-  }, [native, scope, tagIds, search, sort, offset, version]);
+  }, [
+    native,
+    opened,
+    view,
+    scope,
+    tagIds,
+    search,
+    field,
+    sort,
+    offset,
+    version,
+  ]);
   useEffect(() => {
     if (modal && !dialog.current?.open) dialog.current?.showModal();
     else if (!modal) dialog.current?.close();
@@ -213,11 +269,58 @@ export function Bookshelf({ diagnostics }: { diagnostics?: () => void }) {
         e.preventDefault();
         setView("library");
         showImport();
+      } else if (
+        !opened &&
+        view === "library" &&
+        !modal &&
+        matchesShortcut(e, "Ctrl+KeyK")
+      ) {
+        e.preventDefault();
+        searchInput.current?.focus();
+        searchInput.current?.select();
       }
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
-  }, [opened, showImport, shortcuts.import]);
+  }, [opened, view, modal, showImport, shortcuts.import]);
+
+  async function stopIndex() {
+    const running = indexTask.current;
+    if (running)
+      await running
+        .then((taskId) => invoke("cancel_storage_check", { taskId }))
+        .catch(() => {});
+  }
+
+  function indexLibrary() {
+    if (indexTask.current) return;
+    setIndexing("正在建立全文索引…");
+    const events = new Channel<SearchIndexEvent>();
+    events.onmessage = (event) => {
+      if (event.type === "progress") {
+        setIndexing(`${event.stage} · 已处理 ${event.processed} 篇`);
+      } else {
+        indexTask.current = null;
+        setIndexing("");
+        setMessage(
+          event.type === "failed"
+            ? event.error.message
+            : `${event.processed - event.failed} 篇索引已更新${event.failed ? `，${event.failed} 篇解析失败` : ""}`,
+        );
+        reload();
+      }
+    };
+    const task = invoke<string>("start_search_index", {
+      filter: { folderId: scope, tagIds },
+      events,
+    });
+    indexTask.current = task;
+    void task.catch((e) => {
+      indexTask.current = null;
+      setIndexing("");
+      setMessage(errorMessage(e));
+    });
+  }
 
   async function pick(target: string | null) {
     try {
@@ -267,6 +370,7 @@ export function Bookshelf({ diagnostics }: { diagnostics?: () => void }) {
   }
   async function openById(id: string, anchor?: Anchor) {
     try {
+      await stopIndex();
       const paper = await invoke<Paper>("get_document", {
         id,
       });
@@ -405,8 +509,9 @@ export function Bookshelf({ diagnostics }: { diagnostics?: () => void }) {
               <div className="filters">
                 <input
                   aria-label="搜索文献"
+                  ref={searchInput}
                   type="search"
-                  placeholder="搜索标题、作者、编号或标签"
+                  placeholder="搜索题录、正文或批注"
                   maxLength={200}
                   value={search}
                   onChange={(e) => {
@@ -414,6 +519,19 @@ export function Bookshelf({ diagnostics }: { diagnostics?: () => void }) {
                     setOffset(0);
                   }}
                 />
+                <select
+                  aria-label="搜索范围"
+                  value={field}
+                  onChange={(e) => {
+                    setField(e.target.value as SearchField);
+                    setOffset(0);
+                  }}
+                >
+                  <option value="all">全部字段</option>
+                  <option value="metadata">题录</option>
+                  <option value="body">正文</option>
+                  <option value="note">批注</option>
+                </select>
                 <select
                   aria-label="排序"
                   value={sort}
@@ -427,6 +545,24 @@ export function Bookshelf({ diagnostics }: { diagnostics?: () => void }) {
                   <option value="title">标题顺序</option>
                 </select>
               </div>
+              {coverage && (
+                <div className="library-index-status">
+                  <span>{searchCoverageText(coverage)}</span>
+                  {(indexing || !!coverage.pending) && (
+                    <button
+                      className="quiet"
+                      onClick={indexing ? () => void stopIndex() : indexLibrary}
+                    >
+                      {indexing ? "取消索引" : "建立全文索引"}
+                    </button>
+                  )}
+                </div>
+              )}
+              {indexing && (
+                <p className="library-index-status" role="status">
+                  {indexing}
+                </p>
+              )}
               <div className="library-caption">
                 <h2>
                   {title} <small>{data.total}</small>
@@ -480,21 +616,36 @@ export function Bookshelf({ diagnostics }: { diagnostics?: () => void }) {
                   )}
                 </div>
               )}
-              {!data.papers.length ? (
+              {searching ? (
+                <p className="library-index-status" role="status">
+                  正在检索…
+                </p>
+              ) : !data.papers.length ? (
                 <section className="empty">
                   <h2>
                     {error && !loaded
                       ? "资料库暂不可用"
                       : native && !loaded
                         ? "正在打开本地资料库"
-                        : filtered
-                          ? "没有匹配的文献"
-                          : "书架是空的"}
+                        : searchError
+                          ? "检索失败"
+                          : filtered &&
+                              search.trim() &&
+                              coverage &&
+                              (coverage.pending ||
+                                coverage.partial ||
+                                coverage.noText) &&
+                              (field === "all" || field === "body")
+                            ? "已索引文献中暂无匹配"
+                            : filtered
+                              ? "没有匹配的文献"
+                              : "书架是空的"}
                   </h2>
                   <p>
-                    {filtered
-                      ? "调整搜索或筛选，也可以向当前目录导入。"
-                      : "拖入 PDF，或通过 arXiv、DOI 导入。"}
+                    {searchError ||
+                      (filtered
+                        ? "调整搜索或筛选，也可以向当前目录导入。"
+                        : "拖入 PDF，或通过 arXiv、DOI 导入。")}
                   </p>
                 </section>
               ) : (
@@ -573,6 +724,16 @@ export function Bookshelf({ diagnostics }: { diagnostics?: () => void }) {
                             })}
                           </div>
                         )}
+                        {!!data.hits?.[paper.id]?.length && (
+                          <LibraryHits
+                            key={search + ":" + field}
+                            id={paper.id}
+                            query={search.trim()}
+                            field={field}
+                            preview={data.hits[paper.id]}
+                            open={(anchor) => void openById(paper.id, anchor)}
+                          />
+                        )}
                       </div>
                       <div className="paper-open">
                         {paper.difficulty != null && (
@@ -590,7 +751,7 @@ export function Bookshelf({ diagnostics }: { diagnostics?: () => void }) {
                         {paper.bytes != null ? (
                           <button
                             className="quiet"
-                            onClick={() => setOpened(paper)}
+                            onClick={() => void openById(paper.id)}
                           >
                             打开原文
                           </button>

@@ -28,63 +28,9 @@ pub fn start_parse(
     let task = job.id.to_string();
     let state = state.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let work = || -> Result<()> {
-            if state.with_store(|s| s.indexed(&id))? {
-                return Ok(());
-            }
-            let progress = |stage| events.send(IndexEvent::Progress { stage }).map_err(|_| IO);
-            progress("正在提取文本与坐标")?;
-            let size = state.with_store(|s| s.pdf_length(&id))?;
-            let mut child = Command::new(std::env::current_exe()?)
-                .arg("--parse-pdf")
-                .creation_flags(0x08000000)
-                .stdin(Stdio::piped())
-                .stdout(Stdio::piped())
-                .stderr(Stdio::null())
-                .spawn()?;
-            let parse_error = fault("PARSE_FAILED", "此文献无法可靠重排，可继续阅读原版");
-            let mut stdin = child.stdin.take().ok_or(IO)?;
-            let output = child.stdout.take().ok_or(IO)?;
-            let output = std::thread::spawn(move || {
-                serde_json::from_reader::<_, Parsed>(output.take(64 * 1024 * 1024))
-            });
-            let attempt = || -> Result<()> {
-                let deadline = Instant::now() + Duration::from_secs(120);
-                let mut offset = 0;
-                while offset < size {
-                    job.checkpoint()?;
-                    let n = (size - offset).min(1024 * 1024) as usize;
-                    let bytes = state.with_store(|s| s.read_pdf(&id, offset, n))?;
-                    stdin.write_all(&bytes).map_err(|_| parse_error)?;
-                    offset += n as u64
-                }
-                drop(stdin);
-                loop {
-                    job.checkpoint()?;
-                    if let Some(status) = child.try_wait()? {
-                        return if status.success() {
-                            Ok(())
-                        } else {
-                            Err(parse_error)
-                        };
-                    }
-                    if Instant::now() > deadline {
-                        return Err(parse_error);
-                    }
-                    std::thread::sleep(Duration::from_millis(30))
-                }
-            };
-            let result = attempt();
-            let _ = child.kill();
-            let _ = child.wait();
-            let parsed = output.join().map_err(|_| parse_error)?;
-            result?;
-            let parsed = parsed.map_err(|_| parse_error)?;
-            job.checkpoint()?;
-            progress("正在保存段落索引")?;
-            state.with_store(|s| s.save_ir(&id, parsed))
-        };
-        let result = work();
+        let result = ensure_index(&state, &id, &job, |stage| {
+            events.send(IndexEvent::Progress { stage }).map_err(|_| IO)
+        });
         drop(job);
         let _ = events.send(match result {
             Ok(()) => IndexEvent::Ready,
@@ -92,6 +38,72 @@ pub fn start_parse(
         });
     });
     Ok(task)
+}
+pub(crate) fn ensure_index(
+    state: &AppState,
+    id: &str,
+    job: &cloudea_reader::tasks::Job,
+    progress: impl Fn(&'static str) -> Result<()>,
+) -> Result<()> {
+    if state.with_store(|s| s.indexed(id))? {
+        loop {
+            job.checkpoint()?;
+            if state.with_store(|s| s.backfill_search(id))? {
+                return Ok(());
+            }
+            progress("正在补全文检索索引")?;
+        }
+    }
+    progress("正在提取文本与坐标")?;
+    let size = state.with_store(|s| s.pdf_length(id))?;
+    let mut child = Command::new(std::env::current_exe()?)
+        .arg("--parse-pdf")
+        .creation_flags(0x08000000)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()?;
+    let parse_error = fault("PARSE_FAILED", "此文献无法可靠重排，可继续阅读原版");
+    let mut stdin = child.stdin.take().ok_or(IO)?;
+    let output = child.stdout.take().ok_or(IO)?;
+    let output = std::thread::spawn(move || {
+        serde_json::from_reader::<_, Parsed>(output.take(64 * 1024 * 1024))
+    });
+    let attempt = || -> Result<()> {
+        let deadline = Instant::now() + Duration::from_secs(120);
+        let mut offset = 0;
+        while offset < size {
+            job.checkpoint()?;
+            let n = (size - offset).min(1024 * 1024) as usize;
+            let bytes = state.with_store(|s| s.read_pdf(id, offset, n))?;
+            stdin.write_all(&bytes).map_err(|_| parse_error)?;
+            offset += n as u64
+        }
+        drop(stdin);
+        loop {
+            job.checkpoint()?;
+            if let Some(status) = child.try_wait()? {
+                return if status.success() {
+                    Ok(())
+                } else {
+                    Err(parse_error)
+                };
+            }
+            if Instant::now() > deadline {
+                return Err(parse_error);
+            }
+            std::thread::sleep(Duration::from_millis(30))
+        }
+    };
+    let result = attempt();
+    let _ = child.kill();
+    let _ = child.wait();
+    let parsed = output.join().map_err(|_| parse_error)?;
+    result?;
+    let parsed = parsed.map_err(|_| parse_error)?;
+    job.checkpoint()?;
+    progress("正在保存段落索引")?;
+    state.with_store(|s| s.save_ir(id, parsed))
 }
 #[tauri::command]
 pub async fn get_document_blocks(

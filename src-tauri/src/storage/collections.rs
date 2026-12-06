@@ -11,7 +11,7 @@ const INVALID: super::Fault = fault("INVALID_COLLECTION", "分类、名称或文
 const DUPLICATE: super::Fault = fault("COLLECTION_NAME_EXISTS", "相同位置已存在这个名称");
 const CYCLE: super::Fault = fault("FOLDER_CYCLE", "文件夹不能移动到自己的子目录");
 
-const SCOPE: &str = "WITH RECURSIVE tree(id) AS (
+pub(super) const SCOPE: &str = "WITH RECURSIVE tree(id) AS (
     SELECT id FROM folders WHERE id=:scope
     UNION SELECT f.id FROM folders f JOIN tree ON f.parent_id=tree.id
 ), scope AS (
@@ -124,7 +124,7 @@ pub(super) fn refresh_search(db: &Connection, id: &str) -> Result<()> {
         "INSERT INTO library_search SELECT id,text FROM library_search_source WHERE id=?1",
         [id],
     )?;
-    Ok(())
+    super::search::update_metadata(db, id)
 }
 pub(super) fn add_tag(db: &Connection, doc: &str, tag: &str) -> Result<()> {
     db.execute(

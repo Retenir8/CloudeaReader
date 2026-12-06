@@ -77,8 +77,10 @@ impl Store {
                     i,
                     serde_json::to_string(b).map_err(|_| DATABASE)?
                 ])?;
+                super::search::index_block(&tx, id, i, b)?;
             }
         }
+        super::search::save_state(&tx, id, &source, &parsed.blocks)?;
         tx.commit()?;
         Ok(())
     }

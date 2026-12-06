@@ -19,6 +19,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../../migrations/008_collections.sql"),
     include_str!("../../migrations/009_annotations.sql"),
     include_str!("../../migrations/010_ai_conversation.sql"),
+    include_str!("../../migrations/011_research_search.sql"),
 ];
 pub(super) fn migrate(conn: &mut Connection, migrations: &[&str]) -> Result<()> {
     let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
@@ -51,6 +52,7 @@ impl Repository {
         conn.execute_batch(
             "PRAGMA foreign_keys=ON; PRAGMA temp_store=MEMORY; PRAGMA synchronous=FULL;",
         )?;
+        super::search::register(&conn)?;
         migrate(&mut conn, MIGRATIONS)?;
         Ok(Self(conn))
     }
@@ -80,5 +82,39 @@ impl Repository {
         }
         tx.commit()?;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn migration_indexes_existing_notes_and_purges_derived_rows_on_delete() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch("PRAGMA foreign_keys=ON;").unwrap();
+        migrate(&mut conn, &MIGRATIONS[..10]).unwrap();
+        conn.execute_batch(
+            "INSERT INTO documents(id,title) VALUES('paper','Ａ study');
+            INSERT INTO annotations(id,document_id,color,spans,note)
+            VALUES('note','paper','amber','[]','原有批注');",
+        )
+        .unwrap();
+        crate::storage::search::register(&conn).unwrap();
+        migrate(&mut conn, MIGRATIONS).unwrap();
+        let count = |term: &str| {
+            conn.query_row(
+                "SELECT count(*) FROM research_search WHERE research_search MATCH ?1",
+                [term],
+                |r| r.get::<_, u32>(0),
+            )
+            .unwrap()
+        };
+        assert_eq!(count("\"a study\""), 1);
+        assert_eq!(count("\"原有批注\""), 1);
+        conn.execute("DELETE FROM documents WHERE id='paper'", [])
+            .unwrap();
+        assert_eq!(count("\"a study\""), 0);
+        assert_eq!(count("\"原有批注\""), 0);
     }
 }

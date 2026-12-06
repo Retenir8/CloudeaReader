@@ -8,6 +8,7 @@ import {
 import { invoke } from "@tauri-apps/api/core";
 import { errorMessage } from "../../services/ipc";
 import type { Mention, ReferenceTrigger } from "../reading-tools/references";
+import type { SearchHit } from "../reading-tools/search";
 export interface Block {
   id: string;
   pageIndex: number;
@@ -40,6 +41,8 @@ export function Reflow({
   leaveReference,
   font,
   setFont,
+  findHits,
+  currentFind,
 }: {
   id: string;
   page: number;
@@ -56,6 +59,8 @@ export function Reflow({
   leaveReference: () => void;
   font: number;
   setFont: (size: number) => void;
+  findHits: SearchHit[];
+  currentFind?: SearchHit;
 }) {
   const section = useRef<HTMLElement>(null),
     sentinel = useRef<HTMLDivElement>(null),
@@ -214,6 +219,10 @@ export function Reflow({
                 <p data-reflow-text>
                   <References
                     text={b.text}
+                    searchRanges={findHits.filter(
+                      (hit) => hit.anchor?.blockId === b.id,
+                    )}
+                    currentFind={currentFind}
                     mentions={entry.mentions.filter((m) => m.blockId === b.id)}
                     open={onReference}
                     leave={leaveReference}
@@ -241,15 +250,44 @@ function References({
   mentions,
   open,
   leave,
+  searchRanges,
+  currentFind,
 }: {
   text: string;
   mentions: Mention[];
   open: ReferenceTrigger;
   leave: () => void;
+  searchRanges: SearchHit[];
+  currentFind?: SearchHit;
 }) {
+  const positions = [0];
+  if (searchRanges.length)
+    for (const scalar of text)
+      positions.push(positions.at(-1)! + scalar.length);
+  function renderText(from: number, to: number) {
+    let cursor = from;
+    const nodes = searchRanges.flatMap((hit) => {
+      if (!hit.anchor) return [];
+      const start = Math.max(cursor, positions[hit.anchor.startOffset]);
+      const end = Math.min(to, positions[hit.anchor.endOffset]);
+      if (!(start < end)) return [];
+      const prefix = text.slice(cursor, start);
+      cursor = end;
+      return [
+        prefix,
+        <mark
+          className={hit === currentFind ? "find-match current" : "find-match"}
+          key={start}
+        >
+          {text.slice(start, end)}
+        </mark>,
+      ];
+    });
+    return [...nodes, text.slice(cursor, to)];
+  }
   let offset = 0;
   const parts = mentions.map((mention) => {
-    const prefix = text.slice(offset, mention.start);
+    const prefix = renderText(offset, mention.start);
     offset = mention.end;
     return (
       <span key={mention.start}>
@@ -292,7 +330,7 @@ function References({
             }
           }}
         >
-          {text.slice(mention.start, mention.end)}
+          {renderText(mention.start, mention.end)}
         </span>
       </span>
     );
@@ -300,7 +338,7 @@ function References({
   return (
     <>
       {parts}
-      {text.slice(offset)}
+      {renderText(offset, text.length)}
     </>
   );
 }

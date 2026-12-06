@@ -7,6 +7,7 @@ mod keys;
 pub mod library;
 pub mod reading;
 pub mod references;
+pub mod search;
 mod settings;
 pub mod statistics;
 pub mod vocabulary;

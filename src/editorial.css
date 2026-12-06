@@ -805,6 +805,96 @@
 .reading-toolbar > button:last-of-type {
   margin-left: auto;
 }
+.reading-toolbar > .reader-find-trigger {
+  margin-left: auto;
+}
+.reading-toolbar > .reader-find-trigger + button {
+  margin-left: 0;
+}
+.editorial .document-find {
+  position: fixed;
+  z-index: 9;
+  top: 72px;
+  right: 16px;
+  width: min(390px, calc(100% - 32px));
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: 0 5px 14px #17171712;
+}
+.document-find-controls {
+  display: grid;
+  gap: 4px;
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr) auto repeat(3, 36px);
+}
+.document-find .find-count {
+  padding-inline: 4px;
+  white-space: nowrap;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.editorial .document-find-controls button {
+  padding-inline: 0;
+}
+.document-find-options {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding-top: 6px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.document-find-options label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 28px;
+}
+.document-find p {
+  margin: 4px 0 0;
+  font-size: 12px;
+}
+.library-index-status {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  color: var(--muted);
+  font-size: 12px;
+  margin: 4px 0;
+}
+.library-search-hit {
+  margin-top: 8px;
+  padding-inline-start: 10px;
+  border-inline-start: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+.library-search-hit > span {
+  color: var(--muted);
+  font-size: 12px;
+}
+.library-search-hit p {
+  margin-block: 3px;
+}
+.editorial .library-search-hit button {
+  padding-inline: 0;
+  color: var(--accent);
+}
+.editorial .find-match,
+.editorial .library-search-hit mark {
+  color: #252525;
+  background: #f5e7c1;
+  padding: 0;
+}
+.editorial .find-match.current {
+  background: #dfba68;
+}
+.editorial .pdfViewer .textLayer {
+  --highlight-bg-color: #f5e7c199;
+  --highlight-selected-bg-color: #dfba68b3;
+}
 .reading-toolbar progress {
   position: absolute;
   bottom: 0;
