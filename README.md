@@ -14,6 +14,20 @@
 
 ![文献书架中的文件夹、标签和阅读进度](docs/screenshots/library.jpg)
 
+### 高光与批注
+
+选中文字后可以挑选四色高光。点击页边批注可查看笔记、编辑内容或定位原文。
+
+![PDF 划词工具展开四色高光色板](docs/screenshots/highlight-palette.jpg)
+
+![页边批注卡片显示原文、笔记和定位原文按钮](docs/screenshots/margin-annotation.jpg)
+
+### 快捷键设置
+
+在「设置 → 快捷键」选择要修改的操作，再按下新的组合键。阅读时按住 Ctrl 滚动鼠标可平滑缩放。
+
+![快捷键设置列出阅读、伴读和缩放操作的组合键](docs/screenshots/shortcut-settings.jpg)
+
 ## 拓展功能
 
 - 用**全文检索**查找当前论文正文，或在全库检索题录、正文和批注，从命中项直接跳到原文。
